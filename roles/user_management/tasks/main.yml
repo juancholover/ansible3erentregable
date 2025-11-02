@@ -1,0 +1,131 @@
+---
+# Rol para administración de usuarios, grupos y permisos
+# Capacidad: GESTIÓN DE LA SEGURIDAD DE LA INFORMACIÓN
+# Componentes: Usuarios, grupos, sudo, políticas de contraseñas
+
+- name: Configurar política de contraseñas seguras
+  ansible.builtin.lineinfile:
+    path: /etc/login.defs
+    regexp: "^{{ item.key }}"
+    line: "{{ item.key }} {{ item.value }}"
+  loop:
+    - { key: "PASS_MAX_DAYS", value: "90" }
+    - { key: "PASS_MIN_DAYS", value: "7" }
+    - { key: "PASS_WARN_AGE", value: "14" }
+    - { key: "PASS_MIN_LEN", value: "12" }
+  when: ansible_os_family == "Debian"
+
+- name: Instalar libpam-pwquality para políticas de contraseña
+  ansible.builtin.package:
+    name: libpam-pwquality
+    state: present
+  when: ansible_os_family == "Debian"
+
+- name: Configurar complejidad de contraseñas (PAM)
+  ansible.builtin.lineinfile:
+    path: /etc/security/pwquality.conf
+    regexp: "^{{ item.key }}"
+    line: "{{ item.key }} = {{ item.value }}"
+  loop:
+    - { key: "minlen", value: "12" }
+    - { key: "dcredit", value: "-1" }
+    - { key: "ucredit", value: "-1" }
+    - { key: "lcredit", value: "-1" }
+    - { key: "ocredit", value: "-1" }
+    - { key: "maxrepeat", value: "3" }
+  when: ansible_os_family == "Debian"
+
+- name: Crear grupos de administración
+  ansible.builtin.group:
+    name: "{{ item }}"
+    state: present
+  loop:
+    - admins
+    - developers
+    - operators
+
+- name: Crear usuarios de ejemplo con políticas de seguridad
+  ansible.builtin.user:
+    name: "{{ item.name }}"
+    groups: "{{ item.groups }}"
+    shell: /bin/bash
+    create_home: yes
+    password: "{{ item.password | password_hash('sha512') }}"
+    update_password: on_create
+  loop:
+    - { name: "admin_user", groups: "admins,sudo", password: "ChangeMe123!" }
+    - { name: "dev_user", groups: "developers", password: "DevPass123!" }
+    - { name: "operator_user", groups: "operators", password: "OpPass123!" }
+  when: create_demo_users | default(false)
+
+- name: Configurar sudo sin contraseña para grupo admins
+  ansible.builtin.lineinfile:
+    path: /etc/sudoers.d/admins
+    line: "%admins ALL=(ALL) NOPASSWD: ALL"
+    create: yes
+    mode: '0440'
+    validate: 'visudo -cf %s'
+  when: ansible_os_family == "Debian"
+
+- name: Configurar sudo con contraseña para developers
+  ansible.builtin.lineinfile:
+    path: /etc/sudoers.d/developers
+    line: "%developers ALL=(ALL) ALL"
+    create: yes
+    mode: '0440'
+    validate: 'visudo -cf %s'
+  when: ansible_os_family == "Debian"
+
+- name: Crear script de gestión de usuarios
+  ansible.builtin.copy:
+    content: |
+      #!/bin/bash
+      # Script de gestión de usuarios y auditoría
+      
+      echo "╔═══════════════════════════════════════════════════════════╗"
+      echo "║           REPORTE DE USUARIOS DEL SISTEMA                ║"
+      echo "╚═══════════════════════════════════════════════════════════╝"
+      echo ""
+      
+      # Usuarios con shell
+      echo "👤 Usuarios con acceso al sistema:"
+      cat /etc/passwd | grep -v nologin | grep -v false | awk -F: '{print $1 " (" $3 ")"}'
+      
+      echo ""
+      echo "👥 Grupos del sistema:"
+      cat /etc/group | grep -E "(admins|developers|operators)" | cut -d: -f1
+      
+      echo ""
+      echo "🔐 Usuarios con permisos sudo:"
+      grep -rh "^[^#]" /etc/sudoers /etc/sudoers.d/ 2>/dev/null | grep -E "ALL|sudo"
+      
+      echo ""
+      echo "📅 Últimos logins:"
+      lastlog | head -15
+      
+      echo ""
+      echo "⚠️  Usuarios con contraseñas expiradas:"
+      passwd -S -a 2>/dev/null | grep "P" | awk '{print $1}'
+    dest: /usr/local/bin/user_report.sh
+    mode: '0755'
+  when: ansible_os_family == "Debian"
+
+- name: Configurar auditoría de accesos
+  ansible.builtin.lineinfile:
+    path: /etc/ssh/sshd_config
+    regexp: "^{{ item.key }}"
+    line: "{{ item.key }} {{ item.value }}"
+  loop:
+    - { key: "PermitRootLogin", value: "no" }
+    - { key: "PasswordAuthentication", value: "yes" }
+    - { key: "MaxAuthTries", value: "3" }
+    - { key: "MaxSessions", value: "5" }
+  notify: restart sshd
+  when: ansible_os_family == "Debian"
+
+- name: Crear política de expiración de sesiones
+  ansible.builtin.lineinfile:
+    path: /etc/profile.d/timeout.sh
+    line: "export TMOUT=900"
+    create: yes
+  when: ansible_os_family == "Debian"

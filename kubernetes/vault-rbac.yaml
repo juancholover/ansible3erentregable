@@ -1,0 +1,94 @@
+---
+# ServiceAccount para Vault
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: vault
+  namespace: vault
+  labels:
+    app: vault
+
+---
+# ClusterRole para Vault
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: vault-auth
+  labels:
+    app: vault
+rules:
+  - apiGroups: [""]
+    resources:
+      - serviceaccounts
+      - serviceaccounts/token
+    verbs:
+      - get
+      - list
+  - apiGroups: [""]
+    resources:
+      - secrets
+    verbs:
+      - get
+      - list
+      - watch
+      - create
+      - update
+      - patch
+
+---
+# ClusterRoleBinding para Vault
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: vault-auth-binding
+  labels:
+    app: vault
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: vault-auth
+subjects:
+  - kind: ServiceAccount
+    name: vault
+    namespace: vault
+
+---
+# ServiceAccount para Ansible
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: ansible-vault-sa
+  namespace: default
+  labels:
+    app: ansible
+
+---
+# Role para que Ansible acceda a Vault
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: ansible-vault-role
+  namespace: default
+rules:
+  - apiGroups: [""]
+    resources:
+      - secrets
+    verbs:
+      - get
+      - list
+
+---
+# RoleBinding para Ansible
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: ansible-vault-binding
+  namespace: default
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: ansible-vault-role
+subjects:
+  - kind: ServiceAccount
+    name: ansible-vault-sa
+    namespace: default

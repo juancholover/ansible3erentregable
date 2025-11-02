@@ -1,0 +1,240 @@
+---
+# Rol para gestión de almacenamiento y sistemas de archivos
+# Capacidad: GESTIÓN DE LA SEGURIDAD DE LA INFORMACIÓN
+# Componentes: Particiones, LVM, quotas, backups, monitoreo
+
+- name: Instalar herramientas de gestión de almacenamiento
+  ansible.builtin.package:
+    name:
+      - lvm2
+      - parted
+      - xfsprogs
+      - quota
+      - ncdu
+    state: present
+  when: ansible_os_family == "Debian"
+
+- name: Crear directorio de respaldos
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: '0750'
+    owner: root
+    group: root
+  loop:
+    - /backup
+    - /backup/daily
+    - /backup/weekly
+    - /backup/monthly
+
+- name: Configurar quotas en particiones (si aplica)
+  ansible.builtin.lineinfile:
+    path: /etc/fstab
+    regexp: "{{ item.mount }}.*defaults"
+    line: "{{ item.device }}  {{ item.mount }}  {{ item.fstype }}  defaults,usrquota,grpquota  0  2"
+    backup: yes
+  loop: "{{ disk_quotas | default([]) }}"
+  when: enable_quotas | default(false)
+  notify: remount filesystems
+
+- name: Crear script de análisis de almacenamiento
+  ansible.builtin.copy:
+    content: |
+      #!/bin/bash
+      # Script de análisis de almacenamiento
+      
+      LOG_FILE="/var/log/storage_analysis.log"
+      
+      echo "╔═══════════════════════════════════════════════════════════╗" | tee -a $LOG_FILE
+      echo "║         REPORTE DE ALMACENAMIENTO - $(date +%Y-%m-%d)        ║" | tee -a $LOG_FILE
+      echo "╚═══════════════════════════════════════════════════════════╝" | tee -a $LOG_FILE
+      echo "" | tee -a $LOG_FILE
+      
+      # Uso general de disco
+      echo "💿 USO DE DISCO:" | tee -a $LOG_FILE
+      df -h | grep -E "Filesystem|^/dev" | tee -a $LOG_FILE
+      echo "" | tee -a $LOG_FILE
+      
+      # Directorios grandes
+      echo "📁 DIRECTORIOS MÁS GRANDES (Top 10):" | tee -a $LOG_FILE
+      du -sh /* 2>/dev/null | sort -rh | head -10 | tee -a $LOG_FILE
+      echo "" | tee -a $LOG_FILE
+      
+      # Alertas de espacio
+      echo "⚠️  ALERTAS:" | tee -a $LOG_FILE
+      df -h | awk 'NR>1 {gsub("%","",$5); if ($5 > 80) print "🔴 "$1" está al "$5"% de capacidad"}' | tee -a $LOG_FILE
+      df -h | awk 'NR>1 {gsub("%","",$5); if ($5 > 60 && $5 <= 80) print "🟡 "$1" está al "$5"% de capacidad"}' | tee -a $LOG_FILE
+      
+      # Inodes
+      echo "" | tee -a $LOG_FILE
+      echo "📊 USO DE INODES:" | tee -a $LOG_FILE
+      df -i | grep -E "Filesystem|^/dev" | tee -a $LOG_FILE
+      
+      echo "" | tee -a $LOG_FILE
+      echo "$(date): Análisis completado" >> $LOG_FILE
+    dest: /usr/local/bin/storage_analysis.sh
+    mode: '0755'
+
+- name: Crear script de limpieza inteligente
+  ansible.builtin.copy:
+    content: |
+      #!/bin/bash
+      # Script de limpieza inteligente de almacenamiento
+      
+      LOG_FILE="/var/log/storage_cleanup.log"
+      THRESHOLD=80  # Umbral de uso de disco (%)
+      
+      echo "[$(date)] Iniciando limpieza inteligente..." >> $LOG_FILE
+      
+      # Verificar uso de disco
+      DISK_USAGE=$(df / | tail -1 | awk '{gsub("%","",$5); print $5}')
+      
+      if [ $DISK_USAGE -gt $THRESHOLD ]; then
+          echo "[$(date)] ⚠️  Disco al ${DISK_USAGE}%. Ejecutando limpieza..." >> $LOG_FILE
+          
+          # Limpiar logs antiguos
+          find /var/log -type f -name "*.log" -mtime +30 -delete
+          find /var/log -type f -name "*.gz" -mtime +30 -delete
+          
+          # Limpiar caché de apt
+          apt-get clean
+          apt-get autoclean
+          
+          # Limpiar archivos temporales
+          find /tmp -type f -atime +7 -delete
+          find /var/tmp -type f -atime +7 -delete
+          
+          # Limpiar thumbnails
+          find /home -name ".thumbnails" -type d -exec rm -rf {} + 2>/dev/null
+          find /home -name ".cache" -type d -exec rm -rf {} + 2>/dev/null
+          
+          # Limpiar journal si está muy grande
+          journalctl --vacuum-size=100M
+          
+          DISK_AFTER=$(df / | tail -1 | awk '{gsub("%","",$5); print $5}')
+          SAVED=$((DISK_USAGE - DISK_AFTER))
+          
+          echo "[$(date)] ✅ Limpieza completada. Liberado: ${SAVED}%" >> $LOG_FILE
+      else
+          echo "[$(date)] ℹ️  Disco al ${DISK_USAGE}%. No requiere limpieza." >> $LOG_FILE
+      fi
+    dest: /usr/local/bin/smart_cleanup.sh
+    mode: '0750'
+
+- name: Crear script de respaldo de configuraciones
+  ansible.builtin.copy:
+    content: |
+      #!/bin/bash
+      # Script de respaldo de configuraciones críticas
+      
+      BACKUP_DIR="/backup/configs"
+      DATE=$(date +%Y%m%d_%H%M%S)
+      LOG_FILE="/var/log/config_backup.log"
+      
+      mkdir -p $BACKUP_DIR
+      
+      echo "[$(date)] Iniciando respaldo de configuraciones..." >> $LOG_FILE
+      
+      # Respaldar configuraciones del sistema
+      CONFIGS=(
+          "/etc/fstab"
+          "/etc/hosts"
+          "/etc/hostname"
+          "/etc/network"
+          "/etc/ssh/sshd_config"
+          "/etc/sudoers"
+          "/etc/sudoers.d"
+          "/etc/cron.d"
+          "/etc/crontab"
+          "/etc/security"
+          "/etc/ufw"
+      )
+      
+      for config in "${CONFIGS[@]}"; do
+          if [ -e "$config" ]; then
+              tar -czf $BACKUP_DIR/$(basename $config)_$DATE.tar.gz $config 2>> $LOG_FILE
+          fi
+      done
+      
+      # Limpiar respaldos antiguos (más de 30 días)
+      find $BACKUP_DIR -name "*.tar.gz" -mtime +30 -delete
+      
+      echo "[$(date)] Respaldo completado: $(ls $BACKUP_DIR | wc -l) archivos" >> $LOG_FILE
+    dest: /usr/local/bin/config_backup.sh
+    mode: '0750'
+
+- name: Crear dashboard de almacenamiento
+  ansible.builtin.copy:
+    content: |
+      #!/bin/bash
+      # Dashboard de almacenamiento en tiempo real
+      
+      clear
+      echo "╔═══════════════════════════════════════════════════════════╗"
+      echo "║           DASHBOARD DE ALMACENAMIENTO                    ║"
+      echo "╚═══════════════════════════════════════════════════════════╝"
+      echo ""
+      
+      # Uso de disco por partición
+      echo "💿 USO DE PARTICIONES:"
+      df -h | grep -E "Filesystem|^/dev" | awk '{
+          if (NR==1) {
+              printf "%-20s %10s %10s %10s %6s %s\n", $1, $2, $3, $4, $5, $6
+          } else {
+              gsub("%","",$5)
+              color=""
+              if ($5 > 90) color="\033[0;31m"        # Rojo
+              else if ($5 > 75) color="\033[0;33m"   # Amarillo
+              else color="\033[0;32m"                # Verde
+              printf "%s%-20s %10s %10s %10s %5s%% %s\033[0m\n", color, $1, $2, $3, $4, $5, $6
+          }
+      }'
+      
+      echo ""
+      echo "📊 TOP 10 DIRECTORIOS MÁS GRANDES:"
+      du -sh /* 2>/dev/null | sort -rh | head -10
+      
+      echo ""
+      echo "💾 RESPALDOS DISPONIBLES:"
+      if [ -d /backup ]; then
+          echo "Ubicación: /backup"
+          du -sh /backup
+          echo "Archivos: $(find /backup -type f | wc -l)"
+          echo "Último respaldo: $(ls -lt /backup/*.tar.gz 2>/dev/null | head -1 | awk '{print $6, $7, $8}')"
+      else
+          echo "No hay directorio de respaldos configurado"
+      fi
+      
+      echo ""
+      echo "⚠️  ALERTAS:"
+      df -h | awk 'NR>1 {
+          gsub("%","",$5)
+          if ($5 > 90) print "🔴 CRÍTICO: "$1" está al "$5"%"
+          else if ($5 > 75) print "🟡 ADVERTENCIA: "$1" está al "$5"%"
+      }'
+    dest: /usr/local/bin/storage_dashboard.sh
+    mode: '0755'
+
+- name: Programar análisis de almacenamiento diario
+  ansible.builtin.cron:
+    name: "Análisis de almacenamiento"
+    minute: "30"
+    hour: "1"
+    job: "/usr/local/bin/storage_analysis.sh"
+    user: root
+
+- name: Programar limpieza inteligente (cada 6 horas)
+  ansible.builtin.cron:
+    name: "Limpieza inteligente de almacenamiento"
+    minute: "0"
+    hour: "*/6"
+    job: "/usr/local/bin/smart_cleanup.sh"
+    user: root
+
+- name: Programar respaldo de configuraciones (diario)
+  ansible.builtin.cron:
+    name: "Respaldo de configuraciones"
+    minute: "0"
+    hour: "2"
+    job: "/usr/local/bin/config_backup.sh"
+    user: root

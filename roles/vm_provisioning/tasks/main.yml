@@ -1,0 +1,90 @@
+---
+# Tasks principales para el rol vm_provisioning
+
+- name: Verificar que las variables requeridas están definidas
+  ansible.builtin.assert:
+    that:
+      - vm_name is defined
+      - vcenter_hostname is defined
+      - vcenter_username is defined
+      - vcenter_password is defined
+      - vcenter_datacenter is defined
+    fail_msg: "Faltan variables requeridas para crear la VM"
+    success_msg: "Todas las variables requeridas están definidas"
+
+- name: Verificar si la VM ya existe
+  community.vmware.vmware_guest_info:
+    hostname: "{{ vcenter_hostname }}"
+    port: "{{ vcenter_port | default(443) }}"
+    username: "{{ vcenter_username }}"
+    password: "{{ vcenter_password }}"
+    validate_certs: "{{ vcenter_validate_certs }}"
+    datacenter: "{{ vcenter_datacenter }}"
+    name: "{{ vm_name }}"
+  register: vm_info
+  ignore_errors: yes
+  delegate_to: localhost
+
+- name: Crear nueva máquina virtual
+  community.vmware.vmware_guest:
+    hostname: "{{ vcenter_hostname }}"
+    port: "{{ vcenter_port | default(443) }}"
+    username: "{{ vcenter_username }}"
+    password: "{{ vcenter_password }}"
+    validate_certs: "{{ vcenter_validate_certs }}"
+    datacenter: "{{ vcenter_datacenter }}"
+    cluster: "{{ vcenter_cluster | default(omit) }}"
+    esxi_hostname: "{{ vcenter_esxi_host | default(omit) }}"
+    folder: "{{ vcenter_folder }}"
+    name: "{{ vm_name }}"
+    state: "{{ vm_state | default('poweredon') }}"
+    guest_id: "{{ vm_guest_id }}"
+    hardware:
+      memory_mb: "{{ vm_hardware.memory_mb }}"
+      num_cpus: "{{ vm_hardware.num_cpus }}"
+      version: "{{ vm_version | default(19) }}"
+      boot_firmware: "{{ vm_boot_firmware | default('efi') }}"
+      secure_boot: "{{ vm_secure_boot_enabled | default(false) }}"
+    disk: "{{ vm_disks }}"
+    networks: "{{ vm_networks }}"
+    cdrom: "{{ vm_cdrom | default(omit) }}"
+    wait_for_ip_address: "{{ vm_wait_for_ip | default(false) }}"
+    wait_for_ip_address_timeout: "{{ vm_wait_for_ip_timeout | default(600) }}"
+  register: vm_creation
+  delegate_to: localhost
+  when: vm_info.failed or vm_info.instance is not defined
+
+- name: Mostrar información de la VM creada
+  ansible.builtin.debug:
+    msg:
+      - "VM: {{ vm_name }}"
+      - "Estado: {{ vm_creation.instance.hw_power_status | default('N/A') }}"
+      - "CPUs: {{ vm_hardware.num_cpus }}"
+      - "Memoria: {{ vm_hardware.memory_mb }} MB"
+      - "IP: {{ vm_creation.instance.ipv4 | default('Pendiente...') }}"
+  when: vm_creation.changed
+
+- name: Actualizar VM existente (si es necesario)
+  community.vmware.vmware_guest:
+    hostname: "{{ vcenter_hostname }}"
+    port: "{{ vcenter_port | default(443) }}"
+    username: "{{ vcenter_username }}"
+    password: "{{ vcenter_password }}"
+    validate_certs: "{{ vcenter_validate_certs }}"
+    datacenter: "{{ vcenter_datacenter }}"
+    name: "{{ vm_name }}"
+    state: "{{ vm_state | default('poweredon') }}"
+    hardware:
+      memory_mb: "{{ vm_hardware.memory_mb }}"
+      num_cpus: "{{ vm_hardware.num_cpus }}"
+  register: vm_update
+  delegate_to: localhost
+  when: 
+    - not vm_info.failed
+    - vm_info.instance is defined
+    - vm_force_update | default(false)
+
+- name: Información de VM actualizada
+  ansible.builtin.debug:
+    msg: "VM {{ vm_name }} actualizada correctamente"
+  when: vm_update is defined and vm_update.changed

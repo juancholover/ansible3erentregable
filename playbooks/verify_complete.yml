@@ -1,0 +1,109 @@
+---
+# Playbook de verificación completa antes de crear VMs
+- name: Verificación completa del entorno
+  hosts: localhost
+  gather_facts: yes
+  vars:
+    vault_url: "http://localhost:8200"
+    vault_token: "root"
+    vault_vmware_path: "secret/data/vmware/esxi"
+  
+  tasks:
+    - name: "✅ 1. Verificar conectividad con Vault"
+      uri:
+        url: "{{ vault_url }}/v1/sys/health"
+        method: GET
+        return_content: yes
+      register: vault_health
+      
+    - name: Mostrar estado de Vault
+      debug:
+        msg:
+          - "Vault URL: {{ vault_url }}"
+          - "Inicializado: {{ vault_health.json.initialized }}"
+          - "Sellado: {{ vault_health.json.sealed }}"
+          - "Versión: {{ vault_health.json.version }}"
+    
+    - name: "✅ 2. Obtener credenciales desde Vault"
+      set_fact:
+        test_hostname: "{{ lookup('community.hashi_vault.hashi_vault', 'secret=' + vault_vmware_path + ':hostname url=' + vault_url + ' auth_method=token token=' + vault_token) }}"
+        test_username: "{{ lookup('community.hashi_vault.hashi_vault', 'secret=' + vault_vmware_path + ':username url=' + vault_url + ' auth_method=token token=' + vault_token) }}"
+        test_password: "{{ lookup('community.hashi_vault.hashi_vault', 'secret=' + vault_vmware_path + ':password url=' + vault_url + ' auth_method=token token=' + vault_token) }}"
+      no_log: false
+      
+    - name: Mostrar credenciales obtenidas
+      debug:
+        msg:
+          - "ESXi Host: {{ test_hostname }}"
+          - "Usuario: {{ test_username }}"
+          - "Password: {{ '***' if test_password else 'NO ENCONTRADO' }}"
+    
+    - name: "✅ 3. Verificar conectividad a ESXi"
+      wait_for:
+        host: "{{ test_hostname }}"
+        port: 443
+        timeout: 10
+      register: esxi_connection
+      ignore_errors: yes
+    
+    - name: Resultado de conectividad ESXi
+      debug:
+        msg: "{{ 'Conectado' if esxi_connection is succeeded else 'No se puede conectar - Verifica tu red' }}"
+    
+    - name: "✅ 4. Verificar colecciones de Ansible"
+      command: ansible-galaxy collection list
+      register: collections
+      changed_when: false
+    
+    - name: Verificar community.vmware
+      assert:
+        that:
+          - "'community.vmware' in collections.stdout"
+        success_msg: "✅ Colección community.vmware instalada"
+        fail_msg: "❌ Falta community.vmware - Ejecuta: ansible-galaxy collection install community.vmware"
+    
+    - name: Verificar community.hashi_vault
+      assert:
+        that:
+          - "'community.hashi_vault' in collections.stdout"
+        success_msg: "✅ Colección community.hashi_vault instalada"
+        fail_msg: "❌ Falta community.hashi_vault - Ejecuta: ansible-galaxy collection install community.hashi_vault"
+    
+    - name: "✅ 5. Verificar Python y dependencias"
+      command: python3 -c "import pyvmomi; import hvac; print('OK')"
+      register: python_deps
+      changed_when: false
+      ignore_errors: yes
+    
+    - name: Resultado de dependencias Python
+      debug:
+        msg: "{{ 'Dependencias OK' if python_deps is succeeded else 'Instalar: pip install pyvmomi hvac' }}"
+    
+    - name: "✅ 6. Verificar variables de configuración"
+      debug:
+        msg:
+          - "Datacenter: {{ vcenter_datacenter }}"
+          - "Datastore: {{ vcenter_datastore }}"
+          - "Network: {{ vcenter_network }}"
+          - "Folder: {{ vcenter_folder }}"
+    
+    - name: "📊 RESUMEN DE VERIFICACIÓN"
+      debug:
+        msg:
+          - "=========================================="
+          - "  VERIFICACIÓN COMPLETADA"
+          - "=========================================="
+          - ""
+          - "✅ Vault: Funcionando"
+          - "✅ Credenciales: Obtenidas desde Vault"
+          - "{{ '✅' if esxi_connection is succeeded else '⚠️' }} ESXi: {{ test_hostname }}"
+          - "✅ Colecciones Ansible: Instaladas"
+          - "{{ '✅' if python_deps is succeeded else '⚠️' }} Dependencias Python"
+          - ""
+          - "{{ '🎉 TODO LISTO PARA CREAR VMs' if esxi_connection is succeeded else '⚠️ REVISA CONECTIVIDAD A ESXI' }}"
+          - ""
+          - "Siguiente comando:"
+          - "  export VAULT_ADDR=http://localhost:8200"
+          - "  export VAULT_TOKEN=root"
+          - "  ansible-playbook playbooks/create_all_vms_vault.yml"
+          - "=========================================="

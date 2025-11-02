@@ -1,0 +1,9 @@
+---
+# Namespace para Vault
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: vault
+  labels:
+    name: vault
+    app: hashicorp-vault

@@ -1,0 +1,24 @@
+# Dependencias Python para el proyecto Ansible
+
+# Ansible core
+ansible>=2.10.0
+
+# Colección de VMware
+pyvmomi>=7.0.0
+pyvim>=3.0.0
+
+# Utilidades
+requests>=2.25.0
+urllib3>=1.26.0
+
+# Para gestión de credenciales
+cryptography>=3.4.0
+
+# Para mejor output y debugging
+jmespath>=0.10.0
+
+# HashiCorp Vault integration
+hvac>=1.2.0  # Cliente Python para Vault
+
+# Kubernetes (opcional, para ejecutar desde K8s)
+kubernetes>=28.0.0

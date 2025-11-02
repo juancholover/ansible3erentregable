@@ -1,0 +1,66 @@
+---
+# Playbook para crear Ubuntu VM
+- name: Crear VM Ubuntu
+  hosts: localhost
+  gather_facts: no
+  vars:
+    vault_addr: "http://172.18.0.1:8200"
+    vault_url: "{{ vault_addr }}"
+    vault_token: "{{ lookup('env', 'VAULT_TOKEN') | default('root') }}"
+    vault_vmware_path: "secret/data/vmware/esxi"
+  
+  tasks:
+    - name: Obtener credenciales de Vault
+      ansible.builtin.set_fact:
+        esxi_host: "{{ lookup('community.hashi_vault.hashi_vault', 'secret=' + vault_vmware_path + ':hostname url=' + vault_url + ' auth_method=token token=' + vault_token) }}"
+        esxi_user: "{{ lookup('community.hashi_vault.hashi_vault', 'secret=' + vault_vmware_path + ':username url=' + vault_url + ' auth_method=token token=' + vault_token) }}"
+        esxi_pass: "{{ lookup('community.hashi_vault.hashi_vault', 'secret=' + vault_vmware_path + ':password url=' + vault_url + ' auth_method=token token=' + vault_token) }}"
+        esxi_port: "{{ lookup('community.hashi_vault.hashi_vault', 'secret=' + vault_vmware_path + ':port url=' + vault_url + ' auth_method=token token=' + vault_token) }}"
+
+    - name: Crear VM Ubuntu
+      community.vmware.vmware_guest:
+        hostname: "{{ esxi_host }}"
+        port: "{{ esxi_port }}"
+        username: "{{ esxi_user }}"
+        password: "{{ esxi_pass }}"
+        validate_certs: no
+        name: "Ubuntu-Ansible"
+        state: poweredon
+        guest_id: ubuntu64Guest
+        datacenter: "ha-datacenter"
+        folder: "/vm"
+        hardware:
+          memory_mb: 4096
+          num_cpus: 2
+          boot_firmware: "efi"
+        disk:
+          - size_gb: 30
+            type: thin
+            datastore: datastore1
+        networks:
+          - name: "PG-Interno"
+            device_type: vmxnet3
+        cdrom:
+          - controller_number: 0
+            unit_number: 0
+            type: iso
+            iso_path: "[datastore1] ISOS/ubuntu-24.04.3-desktop-amd64.iso"
+            state: present
+      register: vm_result
+      delegate_to: localhost
+
+    - name: Mostrar resultado
+      ansible.builtin.debug:
+        msg:
+          - "=========================================="
+          - "✅ VM UBUNTU CREADA"
+          - "=========================================="
+          - "Nombre: Ubuntu-Ansible"
+          - "Estado: {{ vm_result.instance.hw_power_status }}"
+          - "CPUs: 2"
+          - "Memoria: 4 GB"
+          - "Disco: 30 GB"
+          - "Red: PG-Interno"
+          - "ISO montada: ubuntu-24.04.3-desktop-amd64.iso"
+          - "=========================================="
+      when: vm_result.changed

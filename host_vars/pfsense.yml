@@ -1,0 +1,45 @@
+---
+# Variables específicas para pfSense Router VM
+
+# Recursos de hardware (aumentados para mejor rendimiento como router)
+vm_hardware:
+  num_cpus: 1
+  memory_mb: 2048  # 2 GB en MB
+  
+# Configuración de discos (20GB para el router)
+vm_disks:
+  - size_gb: 20
+    type: thin
+    datastore: "{{ vcenter_datastore }}"
+
+# Sistema operativo
+vm_guest_id: "freebsd64Guest"  # FreeBSD 64-bit
+vm_version: 19  # Hardware version
+
+# ISO de instalación
+vm_cdrom:
+  - controller_number: 0
+    unit_number: 0
+    type: iso
+    iso_path: "[{{ vcenter_datastore }}] ISOS/pfSense-CE-2.7.2-RELEASE-amd64.iso"
+
+# Red - pfSense con 2 interfaces (WAN en Lab-Academico, LAN en PG-Interno)
+vm_networks:
+  - name: "Lab-Academico"
+    device_type: vmxnet3
+    label: "WAN Interface"
+  - name: "PG-Interno"
+    device_type: vmxnet3
+    label: "LAN Interface"
+
+# Opciones de firmware
+vm_firmware: bios  # pfSense funciona mejor con BIOS legacy
+
+# Estado deseado
+vm_state: poweredon
+vm_wait_for_ip: yes
+
+# Configuración específica de pfSense
+pfsense_role: router
+pfsense_wan_interface: vmx0
+pfsense_lan_interface: vmx1

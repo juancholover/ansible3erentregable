@@ -1,0 +1,97 @@
+---
+# Pod de Ansible con acceso a Vault
+# Este pod puede ejecutar playbooks de Ansible obteniendo credenciales desde Vault
+
+apiVersion: v1
+kind: Pod
+metadata:
+  name: ansible-runner
+  namespace: default
+  labels:
+    app: ansible
+spec:
+  serviceAccountName: ansible-vault-sa
+  containers:
+  - name: ansible
+    image: willhallonline/ansible:latest
+    command: ["/bin/bash"]
+    args: ["-c", "sleep infinity"]
+    env:
+    - name: VAULT_ADDR
+      value: "http://vault.vault.svc.cluster.local:8200"
+    - name: VAULT_TOKEN
+      value: "root"  # Cambiar en producción
+    - name: ANSIBLE_HOST_KEY_CHECKING
+      value: "False"
+    volumeMounts:
+    - name: ansible-project
+      mountPath: /ansible
+    - name: vault-token
+      mountPath: /vault/token
+      readOnly: true
+    workingDir: /ansible
+  volumes:
+  - name: ansible-project
+    persistentVolumeClaim:
+      claimName: ansible-project-pvc
+  - name: vault-token
+    secret:
+      secretName: vault-token
+      optional: true
+  restartPolicy: Never
+
+---
+# PVC para el proyecto Ansible
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: ansible-project-pvc
+  namespace: default
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+  storageClassName: standard
+
+---
+# Job para ejecutar playbook desde Kubernetes
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ansible-create-vms
+  namespace: default
+spec:
+  template:
+    metadata:
+      labels:
+        app: ansible-job
+    spec:
+      serviceAccountName: ansible-vault-sa
+      containers:
+      - name: ansible
+        image: willhallonline/ansible:latest
+        command:
+        - /bin/bash
+        - -c
+        - |
+          cd /ansible
+          ansible-galaxy collection install community.vmware community.hashi_vault
+          ansible-playbook playbooks/create_all_vms_vault.yml
+        env:
+        - name: VAULT_ADDR
+          value: "http://vault.vault.svc.cluster.local:8200"
+        - name: VAULT_TOKEN
+          value: "root"
+        - name: ANSIBLE_HOST_KEY_CHECKING
+          value: "False"
+        volumeMounts:
+        - name: ansible-project
+          mountPath: /ansible
+      volumes:
+      - name: ansible-project
+        persistentVolumeClaim:
+          claimName: ansible-project-pvc
+      restartPolicy: Never
+  backoffLimit: 2

@@ -1,0 +1,11 @@
+---
+# Variables específicas para VMs Windows
+
+# Configuración de Windows
+windows_timezone: 255  # Romance Standard Time (Madrid)
+windows_domain_join: no
+windows_autologon: no
+
+# Drivers y herramientas
+install_vmware_tools: yes
+install_guest_customization: yes

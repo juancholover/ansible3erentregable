@@ -1,0 +1,15 @@
+---
+# Variables específicas para VMs Linux
+
+# Configuración de Linux
+linux_timezone: "Europe/Madrid"
+install_vmware_tools: yes
+
+# Paquetes comunes a instalar
+common_packages:
+  - vim
+  - curl
+  - wget
+  - net-tools
+  - htop
+  - open-vm-tools

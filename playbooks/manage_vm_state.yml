@@ -1,0 +1,27 @@
+---
+# Playbook para gestionar el estado de las VMs (encender/apagar/reiniciar)
+- name: Gestionar estado de las VMs
+  hosts: "{{ target_vms | default('virtual_machines') }}"
+  gather_facts: no
+  
+  vars:
+    # Opciones: poweredon, poweredoff, restarted, suspended
+    desired_state: "{{ vm_desired_state | default('poweredon') }}"
+  
+  tasks:
+    - name: Cambiar estado de la VM
+      community.vmware.vmware_guest:
+        hostname: "{{ vcenter_hostname }}"
+        username: "{{ vcenter_username }}"
+        password: "{{ vcenter_password }}"
+        validate_certs: "{{ vcenter_validate_certs }}"
+        datacenter: "{{ vcenter_datacenter }}"
+        name: "{{ vm_name }}"
+        state: "{{ desired_state }}"
+      delegate_to: localhost
+      register: vm_state_change
+    
+    - name: Mostrar resultado
+      ansible.builtin.debug:
+        msg: "VM {{ vm_name }} ahora está en estado: {{ desired_state }}"
+      when: vm_state_change.changed

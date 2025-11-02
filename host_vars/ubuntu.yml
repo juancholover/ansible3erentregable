@@ -1,0 +1,40 @@
+---
+# Variables específicas para Ubuntu Server VM
+
+# Recursos de hardware
+vm_hardware:
+  num_cpus: 2
+  memory_mb: 4096  # 4 GB en MB
+  
+# Configuración de discos
+vm_disks:
+  - size_gb: 30
+    type: thin
+    datastore: "{{ vcenter_datastore }}"
+
+# Sistema operativo
+vm_guest_id: "ubuntu64Guest"  # Ubuntu Linux (64-bit)
+vm_version: 19  # Hardware version
+
+# ISO de instalación
+vm_cdrom:
+  - controller_number: 0
+    unit_number: 0
+    type: iso
+    iso_path: "[{{ vcenter_datastore }}] ISOS/ubuntu-24.04.3-desktop-amd64.iso"
+
+# Red
+vm_networks:
+  - name: "PG-Interno"
+    device_type: vmxnet3
+
+# Opciones de firmware
+vm_firmware: efi
+vm_boot_firmware: efi
+
+# Estado deseado
+vm_state: poweredon
+vm_wait_for_ip: yes
+
+# Configuración post-instalación (opcional)
+vm_ssh_enabled: yes

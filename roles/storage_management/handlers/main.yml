@@ -1,0 +1,6 @@
+---
+# Handlers para el rol de gestión de almacenamiento
+- name: remount filesystems
+  ansible.builtin.command: mount -o remount {{ item.mount }}
+  loop: "{{ disk_quotas | default([]) }}"
+  when: enable_quotas | default(false)

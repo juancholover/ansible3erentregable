@@ -1,0 +1,48 @@
+---
+# Template de ejemplo para crear nuevas VMs
+# Copiar este archivo a host_vars/<nombre_vm>.yml
+
+# Nombre de la VM
+vm_name: "Nueva-VM"
+
+# Recursos de hardware
+vm_hardware:
+  num_cpus: 2
+  memory_mb: 2048  # 2 GB en MB
+  
+# Configuración de discos
+vm_disks:
+  - size_gb: 20
+    type: thin  # thin o thick
+    datastore: "{{ vcenter_datastore }}"
+
+# Sistema operativo
+# Opciones comunes:
+# - windows9_64Guest (Windows 10/11 64-bit)
+# - ubuntu64Guest (Ubuntu Linux 64-bit)
+# - freebsd64Guest (FreeBSD 64-bit)
+# - centos7_64Guest (CentOS 7 64-bit)
+# - debian10_64Guest (Debian 10 64-bit)
+vm_guest_id: "ubuntu64Guest"
+vm_version: 19  # Hardware version
+
+# ISO de instalación (opcional)
+vm_cdrom:
+  - controller_number: 0
+    unit_number: 0
+    type: iso
+    iso_path: "[{{ vcenter_datastore }}] ISOS/mi-iso.iso"
+
+# Red
+vm_networks:
+  - name: "{{ vcenter_network }}"
+    device_type: vmxnet3  # vmxnet3 o e1000e
+
+# Opciones de firmware
+vm_firmware: efi  # efi o bios
+vm_boot_firmware: efi
+vm_secure_boot_enabled: no  # yes o no
+
+# Estado deseado
+vm_state: poweredon  # poweredon, poweredoff, restarted, suspended
+vm_wait_for_ip: yes

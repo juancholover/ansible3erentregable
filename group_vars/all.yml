@@ -1,0 +1,28 @@
+---
+# Variables globales para todas las VMs
+
+# Credenciales de vCenter/ESXi - FIA-LCISA4
+vcenter_hostname: "172.17.25.04"  # ESXi FIA-LCISA4
+vcenter_username: "root"
+# La contraseña se obtiene desde HashiCorp Vault
+vcenter_password: "{{ lookup('community.hashi_vault.vault_kv2_get', 'secret/vmware/esxi', url='http://vault.default.svc.cluster.local:8200')['password'] | default('') }}"
+vcenter_validate_certs: no  # Certificados self-signed en ESXi
+
+# Datacenter y recursos de VMware
+vcenter_datacenter: "Datacenter"
+vcenter_cluster: "Cluster"
+vcenter_esxi_host: "esxi01.local"  # Host ESXi específico (opcional)
+vcenter_datastore: "datastore1"  # Datastore donde se crearán las VMs
+vcenter_folder: "/vm"  # Carpeta de VMs
+
+# Redes de VMware
+vcenter_network: "VM Network"  # Red por defecto
+vcenter_network_wan: "WAN Network"  # Red WAN para pfSense
+vcenter_network_lan: "LAN Network"  # Red LAN para pfSense
+
+# Ubicación de ISOs en el datastore
+iso_location: "[datastore1] ISOS/"
+
+# Configuración común
+vm_wait_for_ip_timeout: 600  # 10 minutos
+vm_snapshot_enabled: no

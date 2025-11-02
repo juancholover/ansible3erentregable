@@ -1,0 +1,258 @@
+================================================================================
+                 PROYECTO ANSIBLE - AUTOMATIZACIÓN DE VMs
+================================================================================
+
+✅ PROYECTO CREADO EXITOSAMENTE
+
+📁 ESTRUCTURA DEL PROYECTO:
+────────────────────────────────────────────────────────────────────────────
+
+ansible-so/
+│
+├── 📄 README.md                    # Documentación completa
+├── 📄 QUICKSTART.md                # Guía rápida de inicio
+├── 📄 ISOS_GUIDE.md                # Guía de ISOs y referencias
+├── 📄 ansible.cfg                  # Configuración de Ansible
+├── 📄 requirements.txt             # Dependencias Python
+├── 📄 Makefile                     # Comandos útiles (make help)
+├── 📄 .gitignore                   # Archivos a ignorar en git
+├── 🔧 setup.sh                     # Script de configuración inicial
+├── 🔧 setup_vault.sh               # Script para configurar vault
+│
+├── 📂 inventories/
+│   └── production.yml              # Inventario de VMs
+│
+├── 📂 group_vars/
+│   ├── all.yml                     # ⚠️ Variables globales (CONFIGURAR AQUÍ)
+│   ├── all.yml.example             # Ejemplo de configuración
+│   ├── windows_vms.yml             # Variables para Windows
+│   └── linux_vms.yml               # Variables para Linux
+│
+├── 📂 host_vars/
+│   ├── windows11.yml               # Config Windows 11 (3CPU/5GB/40GB)
+│   ├── ubuntu.yml                  # Config Ubuntu (2CPU/2GB/25GB)
+│   ├── pfsense.yml                 # Config pfSense (1CPU/2GB/20GB)
+│   └── _template.yml               # Template para nuevas VMs
+│
+├── 📂 playbooks/
+│   ├── verify_setup.yml            # ✅ Verificar configuración
+│   ├── create_all_vms.yml          # Crear todas las VMs
+│   ├── create_windows11.yml        # Crear solo Windows 11
+│   ├── create_ubuntu.yml           # Crear solo Ubuntu
+│   ├── create_pfsense.yml          # Crear solo pfSense
+│   ├── manage_vm_state.yml         # Encender/apagar VMs
+│   └── delete_vms.yml              # Eliminar VMs
+│
+├── 📂 roles/
+│   └── vm_provisioning/            # Rol para crear VMs
+│       ├── tasks/main.yml
+│       ├── defaults/main.yml
+│       └── templates/
+│
+└── 📂 files/
+    └── isos/                       # Referencia para ISOs
+
+================================================================================
+                            🚀 PASOS SIGUIENTES
+================================================================================
+
+1️⃣  CONFIGURAR CREDENCIALES
+    ────────────────────────────────────────────────────────
+    Edita el archivo: group_vars/all.yml
+    
+    Cambia estos valores según tu entorno:
+    • vcenter_hostname: "192.168.1.10"    (IP de tu ESXi/vCenter)
+    • vcenter_username: "root"             (Tu usuario)
+    • vcenter_password: "tu-password"      (Tu contraseña)
+    • vcenter_datacenter: "Datacenter"     (Nombre de tu datacenter)
+    • vcenter_datastore: "datastore1"      (Nombre de tu datastore)
+    • vcenter_network: "VM Network"        (Red de tus VMs)
+    
+    Comando:
+    $ nano group_vars/all.yml
+
+2️⃣  INSTALAR DEPENDENCIAS
+    ────────────────────────────────────────────────────────
+    Ejecuta el script de configuración:
+    $ ./setup.sh
+    
+    O manualmente:
+    $ pip install -r requirements.txt
+    $ ansible-galaxy collection install community.vmware
+
+3️⃣  VERIFICAR ISOs
+    ────────────────────────────────────────────────────────
+    Asegúrate de tener estas ISOs en tu datastore:
+    
+    ✅ Win11_25H2_Spanish_x64.iso (Ya la tienes según capturas)
+    ✅ ubuntu-24.04.3-desktop-amd64.iso (Ya la tienes)
+    ✅ pfSense-CE-2.7.2-RELEASE-amd64.iso (Ya la tienes)
+    
+    Ubicación: [datastore1] ISOS/
+    
+    Ver más información: cat ISOS_GUIDE.md
+
+4️⃣  VERIFICAR CONFIGURACIÓN
+    ────────────────────────────────────────────────────────
+    Antes de crear las VMs, verifica que todo esté bien:
+    $ ansible-playbook playbooks/verify_setup.yml
+    
+    Esto comprobará:
+    • Conexión a vCenter/ESXi ✓
+    • Espacio en datastore ✓
+    • Configuración de VMs ✓
+
+5️⃣  CREAR LAS MÁQUINAS VIRTUALES
+    ────────────────────────────────────────────────────────
+    Opción A - Crear todas las VMs:
+    $ ansible-playbook playbooks/create_all_vms.yml
+    
+    Opción B - Crear VMs individuales:
+    $ ansible-playbook playbooks/create_windows11.yml
+    $ ansible-playbook playbooks/create_ubuntu.yml
+    $ ansible-playbook playbooks/create_pfsense.yml
+    
+    Usando Makefile (atajos):
+    $ make create-all
+    $ make create-windows
+    $ make create-ubuntu
+    $ make create-pfsense
+
+================================================================================
+                         📊 CONFIGURACIÓN DE VMs
+================================================================================
+
+🖥️  WINDOWS 11
+    CPUs:     3
+    RAM:      5 GB (5120 MB)
+    Disco:    40 GB
+    Firmware: EFI con Secure Boot
+    Red:      1 interfaz (VM Network)
+
+🐧 UBUNTU SERVER
+    CPUs:     2
+    RAM:      2 GB (2048 MB)
+    Disco:    25 GB
+    Firmware: EFI
+    Red:      1 interfaz (VM Network)
+
+🔥 pfSENSE ROUTER
+    CPUs:     1
+    RAM:      2 GB (2048 MB)
+    Disco:    20 GB
+    Firmware: BIOS (legacy)
+    Red:      2 interfaces (WAN + LAN)
+
+TOTAL:    6 CPUs, 9 GB RAM, 85 GB disco
+
+================================================================================
+                        🛠️  COMANDOS ÚTILES
+================================================================================
+
+GESTIÓN DE VMs:
+──────────────────────────────────────────────────────────────
+$ make start                # Encender todas las VMs
+$ make stop                 # Apagar todas las VMs
+$ make restart              # Reiniciar todas las VMs
+$ make delete               # Eliminar todas las VMs (con confirmación)
+
+VERIFICACIÓN:
+──────────────────────────────────────────────────────────────
+$ make check                # Verificar sintaxis de playbooks
+$ ansible-inventory --graph # Ver estructura del inventario
+$ ansible-inventory --list  # Ver inventario completo
+
+LOGS Y DEBUG:
+──────────────────────────────────────────────────────────────
+$ tail -f ansible.log       # Ver logs en tiempo real
+$ cat ansible.log           # Ver todos los logs
+
+AYUDA:
+──────────────────────────────────────────────────────────────
+$ make help                 # Ver todos los comandos disponibles
+$ cat README.md             # Documentación completa
+$ cat QUICKSTART.md         # Guía rápida
+
+================================================================================
+                           🔒 SEGURIDAD
+================================================================================
+
+⚠️  IMPORTANTE: Las contraseñas están en texto plano en group_vars/all.yml
+
+Para PRODUCCIÓN, cifra las credenciales con Ansible Vault:
+
+1. Ejecuta el script de configuración:
+   $ ./setup_vault.sh
+
+2. O manualmente:
+   $ ansible-vault create group_vars/vault.yml
+
+3. Ejecuta playbooks con:
+   $ ansible-playbook playbooks/create_all_vms.yml --ask-vault-pass
+
+================================================================================
+                         📚 DOCUMENTACIÓN
+================================================================================
+
+README.md        - Documentación completa del proyecto
+QUICKSTART.md    - Guía rápida de inicio
+ISOS_GUIDE.md    - Información sobre ISOs y datastores
+Makefile         - Comandos disponibles (make help)
+
+================================================================================
+                      ✨ CARACTERÍSTICAS DEL PROYECTO
+================================================================================
+
+✅ Estructura profesional siguiendo best practices de Ansible
+✅ Roles reutilizables para provisioning
+✅ Variables organizadas por host y grupo
+✅ Playbooks para diferentes escenarios
+✅ Verificación de configuración pre-vuelo
+✅ Gestión de estado de VMs (encender/apagar/reiniciar)
+✅ Soporte para eliminar VMs con confirmación
+✅ Documentación completa
+✅ Scripts de configuración automatizados
+✅ Makefile con comandos útiles
+✅ Soporte para Ansible Vault (seguridad)
+✅ Configurado para Windows 11, Ubuntu y pfSense
+✅ ISOs ya disponibles en tu datastore
+
+================================================================================
+                        🐛 SOLUCIÓN DE PROBLEMAS
+================================================================================
+
+Error de conexión a vCenter:
+  → Verifica las credenciales en group_vars/all.yml
+  → Comprueba la conectividad: ping <vcenter_ip>
+  
+Módulo VMware no encontrado:
+  → Reinstala: ansible-galaxy collection install community.vmware --force
+  → Instala: pip install pyvmomi pyvim
+  
+VM no se crea:
+  → Verifica espacio en datastore
+  → Revisa que las ISOs estén en la ubicación correcta
+  → Consulta: tail -f ansible.log
+
+Más ayuda:
+  → cat README.md | grep -A 10 "Troubleshooting"
+
+================================================================================
+                         💡 SIGUIENTE NIVEL
+================================================================================
+
+Después de crear las VMs, puedes:
+
+1. Configurar automatización post-instalación
+2. Agregar playbooks para configuración de red
+3. Implementar backups automáticos
+4. Configurar monitoreo
+5. Agregar más VMs (usar host_vars/_template.yml)
+
+================================================================================
+
+¡PROYECTO LISTO PARA USAR! 🎉
+
+Ejecuta: ./setup.sh para comenzar
+
+================================================================================

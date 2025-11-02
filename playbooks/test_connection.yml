@@ -1,0 +1,73 @@
+---
+# Playbook para probar la conexión a ESXi con puerto personalizado
+- name: Probar conexión a ESXi
+  hosts: localhost
+  gather_facts: no
+  vars:
+    vault_addr: "http://172.18.0.1:8200"
+    vault_url: "{{ vault_addr }}"
+    vault_token: "{{ lookup('env', 'VAULT_TOKEN') | default('root') }}"
+    vault_vmware_path: "secret/data/vmware/esxi"
+  
+  tasks:
+    - name: Obtener credenciales de Vault
+      ansible.builtin.set_fact:
+        test_hostname: "{{ lookup('community.hashi_vault.hashi_vault', 'secret=' + vault_vmware_path + ':hostname url=' + vault_url + ' auth_method=token token=' + vault_token) }}"
+        test_username: "{{ lookup('community.hashi_vault.hashi_vault', 'secret=' + vault_vmware_path + ':username url=' + vault_url + ' auth_method=token token=' + vault_token) }}"
+        test_password: "{{ lookup('community.hashi_vault.hashi_vault', 'secret=' + vault_vmware_path + ':password url=' + vault_url + ' auth_method=token token=' + vault_token) }}"
+        test_port: "{{ lookup('community.hashi_vault.hashi_vault', 'secret=' + vault_vmware_path + ':port url=' + vault_url + ' auth_method=token token=' + vault_token) }}"
+
+    - name: Mostrar configuración
+      ansible.builtin.debug:
+        msg:
+          - "ESXi Host: {{ test_hostname }}"
+          - "ESXi Port: {{ test_port }}"
+          - "Usuario: {{ test_username }}"
+          - "Password: ***"
+
+    - name: Obtener información del ESXi
+      community.vmware.vmware_about_info:
+        hostname: "{{ test_hostname }}"
+        port: "{{ test_port }}"
+        username: "{{ test_username }}"
+        password: "{{ test_password }}"
+        validate_certs: no
+      register: esxi_info
+      delegate_to: localhost
+
+    - name: Mostrar información del ESXi
+      ansible.builtin.debug:
+        var: esxi_info.about_info
+
+    - name: Listar datastores disponibles
+      community.vmware.vmware_datastore_info:
+        hostname: "{{ test_hostname }}"
+        port: "{{ test_port }}"
+        username: "{{ test_username }}"
+        password: "{{ test_password }}"
+        validate_certs: no
+        datacenter: "{{ vcenter_datacenter | default(omit) }}"
+      register: datastore_info
+      delegate_to: localhost
+      ignore_errors: yes
+
+    - name: Mostrar datastores
+      ansible.builtin.debug:
+        msg: "Datastores disponibles: {{ datastore_info.datastores | map(attribute='name') | list }}"
+      when: datastore_info is defined and not datastore_info.failed
+
+    - name: Listar redes disponibles
+      community.vmware.vmware_portgroup_info:
+        hostname: "{{ test_hostname }}"
+        port: "{{ test_port }}"
+        username: "{{ test_username }}"
+        password: "{{ test_password }}"
+        validate_certs: no
+      register: network_info
+      delegate_to: localhost
+      ignore_errors: yes
+
+    - name: Mostrar redes
+      ansible.builtin.debug:
+        msg: "Redes disponibles: {{ network_info.portgroup_info | map(attribute='portgroup') | list }}"
+      when: network_info is defined and not network_info.failed

@@ -1,0 +1,165 @@
+
+╔═══════════════════════════════════════════════════════════════════════════╗
+║                                                                           ║
+║   🚀 PROYECTO ANSIBLE - AUTOMATIZACIÓN DE MÁQUINAS VIRTUALES             ║
+║                                                                           ║
+║   ✨ Con HashiCorp Vault + Kubernetes para gestión segura de secrets     ║
+║                                                                           ║
+╚═══════════════════════════════════════════════════════════════════════════╝
+
+📊 ESTADÍSTICAS DEL PROYECTO
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  📝 Playbooks Ansible:        8
+  ☸️  Manifiestos Kubernetes:  4
+  🔧 Scripts automatizados:    6
+  📦 Archivos de variables:    8
+  📚 Documentos:               5
+  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  📁 Total archivos:           40+
+
+🎯 CONFIGURACIÓN - ESXi FIA-LCISA4
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  🖥️  Equipo:         FIA-LCISA4
+  🌐 IP:             172.17.25.04
+  🔗 URL:            https://168.121.48.254:10104
+  👤 Usuario:        root
+  🔐 Contraseña:     qwe123$ (almacenada en Vault)
+  📇 MAC:            4C:D7:17:A9:02:E4
+
+💻 MÁQUINAS VIRTUALES A CREAR
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  🪟 Windows 11
+     • CPUs:    3
+     • RAM:     5 GB
+     • Disco:   40 GB
+     • Firmware: EFI + Secure Boot
+  
+  🐧 Ubuntu Server
+     • CPUs:    2
+     • RAM:     2 GB
+     • Disco:   25 GB
+     • Firmware: EFI
+  
+  🔥 pfSense Router
+     • CPUs:    1
+     • RAM:     2 GB
+     • Disco:   20 GB
+     • Firmware: BIOS
+     • Red:     2 interfaces (WAN + LAN)
+  
+  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  💾 Total:  85 GB
+
+🔐 SEGURIDAD CON HASHICORP VAULT
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ✅ Vault desplegado en Kubernetes
+  ✅ Credenciales cifradas en: secret/vmware/esxi
+  ✅ Autenticación Kubernetes configurada
+  ✅ Políticas de acceso definidas
+  ✅ Integración con Ansible lista
+
+🚀 INICIO RÁPIDO
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  1️⃣  Setup completo (automático):
+     ./quick-start-vault.sh
+
+  2️⃣  Crear todas las VMs:
+     export VAULT_ADDR=http://localhost:8200
+     export VAULT_TOKEN=root
+     kubectl port-forward -n vault svc/vault 8200:8200 &
+     ansible-playbook playbooks/create_all_vms_vault.yml
+
+  3️⃣  Gestionar VMs:
+     make start   # Encender
+     make stop    # Apagar
+     make delete  # Eliminar
+
+📚 DOCUMENTACIÓN
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  📖 README.md         - Documentación completa
+  🚀 QUICKSTART.md     - Guía de inicio rápido
+  🔐 VAULT_GUIDE.md    - Guía de HashiCorp Vault
+  📀 ISOS_GUIDE.md     - Información sobre ISOs
+  📋 RESUMEN.md        - Resumen ejecutivo
+
+🛠️ COMANDOS ÚTILES
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  Verificar:
+    ansible-playbook playbooks/verify_setup.yml
+  
+  Ver inventario:
+    ansible-inventory --graph
+  
+  Crear VM individual:
+    ansible-playbook playbooks/create_windows11.yml
+    ansible-playbook playbooks/create_ubuntu.yml
+    ansible-playbook playbooks/create_pfsense.yml
+  
+  Ver logs de Vault:
+    kubectl logs -n vault -l app=vault -f
+  
+  Leer credenciales:
+    ./vault/read-secrets.sh
+
+⚡ ATAJOS CON MAKEFILE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  make install       - Instalar dependencias
+  make check         - Verificar sintaxis
+  make create-all    - Crear todas las VMs
+  make start         - Encender VMs
+  make stop          - Apagar VMs
+  make restart       - Reiniciar VMs
+  make delete        - Eliminar VMs
+  make clean         - Limpiar logs y cache
+
+📂 ESTRUCTURA DEL PROYECTO
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ansible-so/
+  ├── 📂 inventories/         Inventario de hosts
+  ├── 📂 group_vars/          Variables globales
+  ├── 📂 host_vars/           Variables por host
+  ├── 📂 roles/               Roles de Ansible
+  ├── 📂 playbooks/           Playbooks principales
+  ├── 📂 kubernetes/          Manifiestos K8s + Vault
+  ├── 📂 vault/               Scripts de Vault
+  └── 📂 files/               Archivos y recursos
+
+✨ CARACTERÍSTICAS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  ✅ Gestión segura de credenciales con HashiCorp Vault
+  ✅ Despliegue en Kubernetes
+  ✅ Automatización completa con Ansible
+  ✅ Soporte para múltiples sistemas operativos
+  ✅ Scripts de setup automatizados
+  ✅ Documentación completa
+  ✅ Playbooks modulares y reutilizables
+  ✅ Integración con VMware vSphere/ESXi
+  ✅ RBAC configurado para seguridad
+  ✅ Verificación pre-ejecución
+
+🔗 REFERENCIAS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  • Ansible:        https://docs.ansible.com/
+  • HashiCorp Vault: https://www.vaultproject.io/docs
+  • VMware:         https://docs.vmware.com/
+  • Kubernetes:     https://kubernetes.io/docs/
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  🎉 ¡Proyecto listo para usar!
+  
+  Ejecuta: ./quick-start-vault.sh para comenzar
+  
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+

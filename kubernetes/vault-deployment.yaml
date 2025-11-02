@@ -1,0 +1,160 @@
+---
+# ConfigMap para configuración de Vault
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: vault-config
+  namespace: vault
+data:
+  vault-config.hcl: |
+    ui = true
+    
+    listener "tcp" {
+      address = "0.0.0.0:8200"
+      tls_disable = 1
+    }
+    
+    storage "file" {
+      path = "/vault/data"
+    }
+    
+    api_addr = "http://0.0.0.0:8200"
+    cluster_addr = "http://0.0.0.0:8201"
+    
+    # Habilitar Kubernetes auth
+    auth "kubernetes" {
+      enabled = true
+    }
+
+---
+# PersistentVolumeClaim para datos de Vault
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: vault-data-pvc
+  namespace: vault
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 10Gi
+  storageClassName: standard  # Ajustar según tu StorageClass
+
+---
+# Deployment de Vault
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vault
+  namespace: vault
+  labels:
+    app: vault
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: vault
+  template:
+    metadata:
+      labels:
+        app: vault
+    spec:
+      serviceAccountName: vault
+      containers:
+      - name: vault
+        image: hashicorp/vault:1.15.2
+        imagePullPolicy: IfNotPresent
+        env:
+        - name: VAULT_ADDR
+          value: "http://127.0.0.1:8200"
+        - name: VAULT_API_ADDR
+          value: "http://0.0.0.0:8200"
+        - name: SKIP_CHOWN
+          value: "true"
+        - name: VAULT_DEV_ROOT_TOKEN_ID
+          value: "root"  # Solo para desarrollo, cambiar en producción
+        args:
+        - server
+        - -config=/vault/config/vault-config.hcl
+        ports:
+        - name: http
+          containerPort: 8200
+          protocol: TCP
+        - name: cluster
+          containerPort: 8201
+          protocol: TCP
+        volumeMounts:
+        - name: vault-config
+          mountPath: /vault/config
+        - name: vault-data
+          mountPath: /vault/data
+        livenessProbe:
+          httpGet:
+            path: /v1/sys/health?standbyok=true
+            port: 8200
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /v1/sys/health?standbyok=true
+            port: 8200
+          initialDelaySeconds: 10
+          periodSeconds: 5
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "250m"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
+      volumes:
+      - name: vault-config
+        configMap:
+          name: vault-config
+      - name: vault-data
+        persistentVolumeClaim:
+          claimName: vault-data-pvc
+
+---
+# Service para Vault
+apiVersion: v1
+kind: Service
+metadata:
+  name: vault
+  namespace: vault
+  labels:
+    app: vault
+spec:
+  type: ClusterIP
+  ports:
+  - name: http
+    port: 8200
+    targetPort: 8200
+    protocol: TCP
+  - name: cluster
+    port: 8201
+    targetPort: 8201
+    protocol: TCP
+  selector:
+    app: vault
+
+---
+# Service para acceso externo (opcional)
+apiVersion: v1
+kind: Service
+metadata:
+  name: vault-external
+  namespace: vault
+  labels:
+    app: vault
+spec:
+  type: NodePort
+  ports:
+  - name: http
+    port: 8200
+    targetPort: 8200
+    nodePort: 30200  # Puerto para acceder externamente
+    protocol: TCP
+  selector:
+    app: vault

@@ -1,0 +1,298 @@
+---
+# Rol para seguridad del sistema (Firewall, Hardening, Antivirus)
+# Capacidad: GESTIÓN DE LA SEGURIDAD DE LA INFORMACIÓN
+# Componentes: UFW, Fail2ban, ClamAV, Hardening basado en CIS
+
+- name: Instalar herramientas de seguridad
+  ansible.builtin.package:
+    name:
+      - ufw
+      - fail2ban
+      - clamav
+      - clamav-daemon
+      - rkhunter
+      - lynis
+      - aide
+      - auditd
+    state: present
+  when: ansible_os_family == "Debian"
+
+# === CONFIGURACIÓN DE FIREWALL (UFW) ===
+- name: Configurar reglas predeterminadas del firewall
+  community.general.ufw:
+    state: enabled
+    policy: "{{ item.policy }}"
+    direction: "{{ item.direction }}"
+  loop:
+    - { direction: "incoming", policy: "deny" }
+    - { direction: "outgoing", policy: "allow" }
+    - { direction: "routed", policy: "deny" }
+  when: ansible_os_family == "Debian"
+
+- name: Permitir SSH en el firewall
+  community.general.ufw:
+    rule: limit
+    port: '22'
+    proto: tcp
+    comment: 'SSH con límite de rate'
+  when: ansible_os_family == "Debian"
+
+- name: Permitir servicios esenciales en el firewall
+  community.general.ufw:
+    rule: allow
+    port: "{{ item.port }}"
+    proto: "{{ item.proto }}"
+    comment: "{{ item.comment }}"
+  loop: "{{ firewall_allowed_services | default([]) }}"
+  when: ansible_os_family == "Debian"
+
+- name: Habilitar logging del firewall
+  community.general.ufw:
+    logging: 'medium'
+  when: ansible_os_family == "Debian"
+
+# === CONFIGURACIÓN DE FAIL2BAN ===
+- name: Configurar Fail2ban para SSH
+  ansible.builtin.copy:
+    content: |
+      [sshd]
+      enabled = true
+      port = ssh
+      filter = sshd
+      logpath = /var/log/auth.log
+      maxretry = 3
+      bantime = 3600
+      findtime = 600
+    dest: /etc/fail2ban/jail.d/sshd.local
+    mode: '0644'
+  notify: restart fail2ban
+  when: ansible_os_family == "Debian"
+
+- name: Asegurar que Fail2ban está activo
+  ansible.builtin.service:
+    name: fail2ban
+    state: started
+    enabled: yes
+  when: ansible_os_family == "Debian"
+
+# === CONFIGURACIÓN DE ANTIVIRUS (ClamAV) ===
+- name: Actualizar base de datos de ClamAV
+  ansible.builtin.command: freshclam
+  ignore_errors: yes
+  changed_when: false
+
+- name: Configurar escaneo automático de ClamAV
+  ansible.builtin.copy:
+    content: |
+      #!/bin/bash
+      # Script de escaneo antivirus con ClamAV
+      
+      LOG_FILE="/var/log/clamav_scan.log"
+      DATE=$(date '+%Y-%m-%d %H:%M:%S')
+      
+      echo "[$DATE] Iniciando escaneo de virus..." >> $LOG_FILE
+      
+      # Actualizar definiciones
+      freshclam >> $LOG_FILE 2>&1
+      
+      # Escanear directorios críticos
+      clamscan -r -i \
+        --log=$LOG_FILE \
+        --exclude-dir="^/sys" \
+        --exclude-dir="^/proc" \
+        --exclude-dir="^/dev" \
+        /home /var/www /tmp /opt
+      
+      # Notificar si se encontraron amenazas
+      INFECTED=$(grep "Infected files" $LOG_FILE | tail -1 | awk '{print $3}')
+      
+      if [ "$INFECTED" != "0" ]; then
+          echo "[$DATE] ⚠️  ALERTA: Se encontraron $INFECTED archivos infectados" >> $LOG_FILE
+      else
+          echo "[$DATE] ✅ Escaneo completado. No se encontraron amenazas." >> $LOG_FILE
+      fi
+    dest: /usr/local/bin/antivirus_scan.sh
+    mode: '0750'
+
+- name: Programar escaneo antivirus semanal
+  ansible.builtin.cron:
+    name: "Escaneo antivirus semanal"
+    minute: "0"
+    hour: "3"
+    weekday: "6"
+    job: "/usr/local/bin/antivirus_scan.sh"
+    user: root
+
+# === HARDENING DEL SISTEMA ===
+- name: Deshabilitar servicios innecesarios
+  ansible.builtin.service:
+    name: "{{ item }}"
+    state: stopped
+    enabled: no
+  loop: "{{ services_to_disable | default([]) }}"
+  ignore_errors: yes
+
+- name: Configurar límites de seguridad del kernel
+  ansible.builtin.sysctl:
+    name: "{{ item.name }}"
+    value: "{{ item.value }}"
+    sysctl_set: yes
+    state: present
+    reload: yes
+  loop:
+    # Protección contra SYN flood
+    - { name: "net.ipv4.tcp_syncookies", value: "1" }
+    # Ignorar pings ICMP
+    - { name: "net.ipv4.icmp_echo_ignore_all", value: "0" }
+    # No aceptar ICMP redirects
+    - { name: "net.ipv4.conf.all.accept_redirects", value: "0" }
+    - { name: "net.ipv6.conf.all.accept_redirects", value: "0" }
+    # No enviar ICMP redirects
+    - { name: "net.ipv4.conf.all.send_redirects", value: "0" }
+    # No aceptar source routing
+    - { name: "net.ipv4.conf.all.accept_source_route", value: "0" }
+    # Log de paquetes sospechosos
+    - { name: "net.ipv4.conf.all.log_martians", value: "1" }
+    # Protección contra IP spoofing
+    - { name: "net.ipv4.conf.all.rp_filter", value: "1" }
+    # Randomizar direcciones de memoria
+    - { name: "kernel.randomize_va_space", value: "2" }
+  when: ansible_os_family == "Debian"
+
+- name: Configurar auditoría del sistema
+  ansible.builtin.lineinfile:
+    path: /etc/audit/rules.d/audit.rules
+    line: "{{ item }}"
+    create: yes
+  loop:
+    # Auditar cambios en usuarios
+    - "-w /etc/passwd -p wa -k user_changes"
+    - "-w /etc/group -p wa -k group_changes"
+    - "-w /etc/shadow -p wa -k shadow_changes"
+    # Auditar cambios en sudo
+    - "-w /etc/sudoers -p wa -k sudoers_changes"
+    # Auditar ejecución de comandos privilegiados
+    - "-a always,exit -F arch=b64 -S execve -F euid=0 -k root_commands"
+    # Auditar cambios en configuración de red
+    - "-w /etc/network/ -p wa -k network_changes"
+  notify: restart auditd
+  when: ansible_os_family == "Debian"
+
+- name: Crear script de auditoría de seguridad
+  ansible.builtin.copy:
+    content: |
+      #!/bin/bash
+      # Script de auditoría de seguridad con Lynis
+      
+      LOG_FILE="/var/log/security_audit.log"
+      REPORT_DIR="/var/log/lynis"
+      DATE=$(date '+%Y-%m-%d')
+      
+      mkdir -p $REPORT_DIR
+      
+      echo "[$DATE] Iniciando auditoría de seguridad..." >> $LOG_FILE
+      
+      # Ejecutar Lynis
+      lynis audit system --quick --quiet \
+        --log-file $REPORT_DIR/lynis_$DATE.log \
+        --report-file $REPORT_DIR/lynis_report_$DATE.dat
+      
+      # Extraer resumen
+      echo "" >> $LOG_FILE
+      echo "=== RESUMEN DE AUDITORÍA ===" >> $LOG_FILE
+      grep "Hardening index" $REPORT_DIR/lynis_report_$DATE.dat >> $LOG_FILE
+      grep "Tests performed" $REPORT_DIR/lynis_report_$DATE.dat >> $LOG_FILE
+      grep "Warnings" $REPORT_DIR/lynis_report_$DATE.dat >> $LOG_FILE
+      
+      echo "[$DATE] Auditoría completada. Reporte en: $REPORT_DIR/lynis_$DATE.log" >> $LOG_FILE
+    dest: /usr/local/bin/security_audit.sh
+    mode: '0750'
+
+- name: Crear dashboard de seguridad
+  ansible.builtin.copy:
+    content: |
+      #!/bin/bash
+      # Dashboard de seguridad en tiempo real
+      
+      clear
+      echo "╔═══════════════════════════════════════════════════════════╗"
+      echo "║           DASHBOARD DE SEGURIDAD DEL SISTEMA             ║"
+      echo "╚═══════════════════════════════════════════════════════════╝"
+      echo ""
+      
+      # Estado del firewall
+      echo "🔥 ESTADO DEL FIREWALL:"
+      ufw status | head -10
+      echo ""
+      
+      # Estado de Fail2ban
+      echo "🚫 FAIL2BAN - IPs BLOQUEADAS:"
+      fail2ban-client status sshd 2>/dev/null || echo "Fail2ban no está configurado"
+      echo ""
+      
+      # Últimos intentos de login fallidos
+      echo "🔐 ÚLTIMOS INTENTOS DE LOGIN FALLIDOS:"
+      grep "Failed password" /var/log/auth.log 2>/dev/null | tail -5 | awk '{print $1, $2, $3, $11}'
+      echo ""
+      
+      # Procesos escuchando en red
+      echo "🌐 SERVICIOS EN ESCUCHA:"
+      ss -tulpn | grep LISTEN | head -10
+      echo ""
+      
+      # Estado de ClamAV
+      echo "🦠 ANTIVIRUS (ClamAV):"
+      if systemctl is-active --quiet clamav-daemon; then
+          echo "✅ ClamAV está activo"
+          echo "Última actualización: $(stat -c %y /var/lib/clamav/daily.cvd 2>/dev/null | cut -d' ' -f1)"
+      else
+          echo "❌ ClamAV no está activo"
+      fi
+      echo ""
+      
+      # Alertas de seguridad
+      echo "⚠️  ALERTAS RECIENTES:"
+      journalctl -p 3 -xb --no-pager | tail -5
+      echo ""
+      
+      # Índice de hardening (si existe reporte de Lynis)
+      if [ -f /var/log/lynis/*.dat ]; then
+          echo "📊 ÍNDICE DE HARDENING:"
+          grep "hardening_index" /var/log/lynis/*.dat 2>/dev/null | tail -1 | cut -d= -f2
+      fi
+    dest: /usr/local/bin/security_dashboard.sh
+    mode: '0755'
+
+- name: Programar auditoría de seguridad semanal
+  ansible.builtin.cron:
+    name: "Auditoría de seguridad semanal"
+    minute: "0"
+    hour: "4"
+    weekday: "0"
+    job: "/usr/local/bin/security_audit.sh"
+    user: root
+
+- name: Configurar banner de advertencia de seguridad
+  ansible.builtin.copy:
+    content: |
+      ╔═══════════════════════════════════════════════════════════╗
+      ║                    AVISO DE SEGURIDAD                     ║
+      ╚═══════════════════════════════════════════════════════════╝
+      
+      Este sistema está protegido y monitoreado.
+      
+      - Todos los accesos son registrados y auditados
+      - El uso no autorizado está prohibido
+      - Las actividades sospechosas serán reportadas
+      
+      Si no tiene autorización, desconéctese inmediatamente.
+      ═══════════════════════════════════════════════════════════
+    dest: /etc/issue.net
+    mode: '0644'
+
+- name: Habilitar banner en SSH
+  ansible.builtin.lineinfile:
+    path: /etc/ssh/sshd_config
+    regexp: "^#?Banner"
+    line: "Banner /etc/issue.net"
+  notify: restart sshd

@@ -1,0 +1,20 @@
+---
+# Valores por defecto para el rol vm_provisioning
+
+# Valores predeterminados de hardware
+default_num_cpus: 2
+default_memory_mb: 2048
+default_disk_size_gb: 20
+
+# Valores predeterminados de red
+default_network: "VM Network"
+default_device_type: "vmxnet3"
+
+# Configuración por defecto
+default_vm_state: "poweredon"
+default_vm_version: 19
+default_vm_firmware: "efi"
+default_disk_type: "thin"
+
+# Timeouts
+default_timeout: 600

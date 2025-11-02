@@ -1,0 +1,80 @@
+# .gitignore para proyecto Ansible
+
+# Excluir todos los archivos Markdown
+*.md
+
+# Excluir archivos de empaquetado y temporales
+*.tar.gz
+
+# Archivos sensibles
+group_vars/vault.yml
+**/*vault*.yml
+*.key
+*.pem
+
+# Contraseñas y credenciales
+*password*
+*secret*
+*.credentials
+
+# Logs de Ansible
+*.log
+ansible.log
+
+# Cache de facts
+/tmp/ansible_fact_cache/
+.fact_cache/
+
+# Archivos retry de Ansible
+*.retry
+
+# Directorios de Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+ENV/
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Archivos temporales
+*.tmp
+*.temp
+.cache/
+
+# ISOs (muy grandes para git)
+files/isos/*.iso
+*.iso
+
+# Backups
+*.bak
+*.backup
+*~
+
+# Archivos de configuración local
+local_settings.yml
+.env

@@ -1,0 +1,33 @@
+---
+# Inventario de producción para VMs
+all:
+  children:
+    virtual_machines:
+      children:
+        windows_vms:
+          hosts:
+            windows11:
+              ansible_host: 192.168.1.100  # Ajustar según tu red
+              vm_name: "Windows11-VM"
+              vm_os_type: "windows"
+              
+        linux_vms:
+          hosts:
+            ubuntu:
+              ansible_host: 192.168.1.101  # Ajustar según tu red
+              vm_name: "Ubuntu-Server"
+              vm_os_type: "linux"
+              
+        network_vms:
+          hosts:
+            pfsense:
+              ansible_host: 192.168.1.1  # Ajustar según tu red
+              vm_name: "pfSense-Router"
+              vm_os_type: "freebsd"
+
+    # Grupo para el servidor ESXi/vCenter donde se crearán las VMs
+    vmware_hosts:
+      hosts:
+        vcenter:
+          ansible_host: 172.17.25.04  # IP de ESXi FIA-LCISA4
+          ansible_connection: local

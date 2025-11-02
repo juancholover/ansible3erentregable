@@ -1,0 +1,34 @@
+---
+# Playbook para eliminar VMs
+- name: Eliminar máquinas virtuales
+  hosts: "{{ target_vms | default('virtual_machines') }}"
+  gather_facts: no
+  
+  tasks:
+    - name: Confirmar eliminación
+      ansible.builtin.pause:
+        prompt: "¿Estás seguro de que deseas eliminar {{ vm_name }}? (Sí/No)"
+      register: confirm
+      when: force_delete | default(false) == false
+      delegate_to: localhost
+      run_once: yes
+    
+    - name: Apagar y eliminar VM
+      community.vmware.vmware_guest:
+        hostname: "{{ vcenter_hostname }}"
+        username: "{{ vcenter_username }}"
+        password: "{{ vcenter_password }}"
+        validate_certs: "{{ vcenter_validate_certs }}"
+        datacenter: "{{ vcenter_datacenter }}"
+        name: "{{ vm_name }}"
+        state: absent
+        force: yes
+      delegate_to: localhost
+      when: 
+        - force_delete | default(false) or confirm.user_input | lower == 'si' or confirm.user_input | lower == 'sí'
+      register: vm_deleted
+    
+    - name: Confirmación de eliminación
+      ansible.builtin.debug:
+        msg: "VM {{ vm_name }} eliminada correctamente"
+      when: vm_deleted.changed

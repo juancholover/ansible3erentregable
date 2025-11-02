@@ -1,0 +1,266 @@
+---
+# Playbook maestro para configuración completa de Ubuntu
+# Capacidad: GESTIÓN DE LA SEGURIDAD DE LA INFORMACIÓN
+# Aplica todos los roles de seguridad, monitoreo y automatización
+
+- name: Configuración Completa de Ubuntu - Laboratorio Seguro
+  hosts: ubuntu_hosts
+  become: yes
+  gather_facts: yes
+  
+  vars:
+    # Variables de seguridad
+    create_demo_users: true
+    enable_quotas: false
+    
+    # Servicios permitidos en el firewall
+    firewall_allowed_services:
+      - { port: "80", proto: "tcp", comment: "HTTP" }
+      - { port: "443", proto: "tcp", comment: "HTTPS" }
+    
+    # Servicios a deshabilitar
+    services_to_disable:
+      - bluetooth
+      - cups
+  
+  pre_tasks:
+    - name: Actualizar caché de apt
+      ansible.builtin.apt:
+        update_cache: yes
+        cache_valid_time: 3600
+    
+    - name: Actualizar todos los paquetes
+      ansible.builtin.apt:
+        upgrade: dist
+        autoremove: yes
+        autoclean: yes
+    
+    - name: Instalar paquetes básicos
+      ansible.builtin.apt:
+        name:
+          - vim
+          - git
+          - curl
+          - wget
+          - net-tools
+          - tree
+          - unzip
+        state: present
+  
+  roles:
+    - role: system_monitoring
+      tags: ['monitoring', 'processes']
+    
+    - role: user_management
+      tags: ['users', 'security']
+    
+    - role: task_automation
+      tags: ['automation', 'cron']
+    
+    - role: storage_management
+      tags: ['storage', 'backup']
+    
+    - role: security_hardening
+      tags: ['security', 'firewall', 'hardening']
+  
+  post_tasks:
+    - name: Crear script maestro de dashboards
+      ansible.builtin.copy:
+        content: |
+          #!/bin/bash
+          # Script maestro de dashboards del sistema
+          
+          while true; do
+              clear
+              echo "╔═══════════════════════════════════════════════════════════╗"
+              echo "║       CENTRO DE CONTROL DEL SISTEMA - UBUNTU             ║"
+              echo "╚═══════════════════════════════════════════════════════════╝"
+              echo ""
+              echo "Seleccione una opción:"
+              echo ""
+              echo "  1) 📊 Dashboard de Servicios"
+              echo "  2) 👤 Reporte de Usuarios"
+              echo "  3) 📅 Tareas Programadas"
+              echo "  4) 💿 Dashboard de Almacenamiento"
+              echo "  5) 🔒 Dashboard de Seguridad"
+              echo "  6) 🔄 Ejecutar todos los dashboards"
+              echo "  7) 🚪 Salir"
+              echo ""
+              read -p "Opción: " opcion
+              
+              case $opcion in
+                  1) /usr/local/bin/service_dashboard.sh; read -p "Presione Enter..." ;;
+                  2) /usr/local/bin/user_report.sh; read -p "Presione Enter..." ;;
+                  3) /usr/local/bin/cron_dashboard.sh; read -p "Presione Enter..." ;;
+                  4) /usr/local/bin/storage_dashboard.sh; read -p "Presione Enter..." ;;
+                  5) /usr/local/bin/security_dashboard.sh; read -p "Presione Enter..." ;;
+                  6)
+                      /usr/local/bin/service_dashboard.sh
+                      echo ""
+                      read -p "Presione Enter para continuar..."
+                      /usr/local/bin/user_report.sh
+                      echo ""
+                      read -p "Presione Enter para continuar..."
+                      /usr/local/bin/cron_dashboard.sh
+                      echo ""
+                      read -p "Presione Enter para continuar..."
+                      /usr/local/bin/storage_dashboard.sh
+                      echo ""
+                      read -p "Presione Enter para continuar..."
+                      /usr/local/bin/security_dashboard.sh
+                      read -p "Presione Enter para volver al menú..."
+                      ;;
+                  7) exit 0 ;;
+                  *) echo "Opción inválida"; sleep 2 ;;
+              esac
+          done
+        dest: /usr/local/bin/system_control.sh
+        mode: '0755'
+    
+    - name: Crear documentación del sistema
+      ansible.builtin.copy:
+        content: |
+          # DOCUMENTACIÓN DEL SISTEMA UBUNTU
+          # Laboratorio de Sistemas Operativos
+          
+          ## 🎯 CAPACIDAD DESARROLLADA
+          **GESTIÓN DE LA SEGURIDAD DE LA INFORMACIÓN**
+          
+          ## 📋 COMPONENTES INSTALADOS
+          
+          ### 1. Gestión de Procesos y Servicios
+          - ✅ Herramientas: htop, iotop, nethogs, sysstat
+          - ✅ Scripts de monitoreo automático
+          - ✅ Dashboard de servicios en tiempo real
+          - ✅ Gestión de límites de recursos
+          
+          ### 2. Administración de Usuarios y Permisos
+          - ✅ Políticas de contraseñas seguras (mín. 12 caracteres)
+          - ✅ Grupos de administración (admins, developers, operators)
+          - ✅ Configuración de sudo por grupos
+          - ✅ Auditoría de accesos SSH
+          - ✅ Expiración automática de sesiones (15 min)
+          
+          ### 3. Automatización de Tareas
+          - ✅ Respaldo automático diario (3 AM)
+          - ✅ Limpieza semanal del sistema (Domingo 2 AM)
+          - ✅ Actualizaciones de seguridad (Diario 4 AM)
+          - ✅ Monitoreo de servicios críticos (cada 5 min)
+          - ✅ Watchdog de servicios con auto-reinicio
+          
+          ### 4. Gestión de Almacenamiento
+          - ✅ Análisis diario de uso de disco
+          - ✅ Limpieza inteligente automática (>80% uso)
+          - ✅ Respaldo de configuraciones críticas
+          - ✅ Dashboard de almacenamiento
+          - ✅ Alertas de capacidad
+          
+          ### 5. Seguridad del Entorno
+          - ✅ Firewall UFW configurado
+          - ✅ Fail2ban contra ataques de fuerza bruta
+          - ✅ ClamAV antivirus con escaneos semanales
+          - ✅ Hardening del kernel (protección SYN flood, IP spoofing)
+          - ✅ Auditoría del sistema con auditd
+          - ✅ Herramientas: rkhunter, lynis, aide
+          - ✅ Banner de seguridad en SSH
+          
+          ## 🚀 SCRIPTS DISPONIBLES
+          
+          ```bash
+          # Centro de control principal
+          sudo /usr/local/bin/system_control.sh
+          
+          # Dashboards individuales
+          /usr/local/bin/service_dashboard.sh      # Estado de servicios
+          /usr/local/bin/user_report.sh            # Usuarios y permisos
+          /usr/local/bin/cron_dashboard.sh         # Tareas programadas
+          /usr/local/bin/storage_dashboard.sh      # Almacenamiento
+          /usr/local/bin/security_dashboard.sh     # Seguridad
+          
+          # Scripts de mantenimiento
+          sudo /usr/local/bin/backup_automation.sh      # Respaldo manual
+          sudo /usr/local/bin/system_cleanup.sh         # Limpieza manual
+          sudo /usr/local/bin/security_audit.sh         # Auditoría manual
+          sudo /usr/local/bin/antivirus_scan.sh         # Escaneo antivirus
+          ```
+          
+          ## 📊 MONITOREO Y LOGS
+          
+          ```bash
+          # Ver logs de tareas automatizadas
+          tail -f /var/log/backup_automation.log
+          tail -f /var/log/system_cleanup.log
+          tail -f /var/log/security_updates.log
+          tail -f /var/log/service_monitor.log
+          
+          # Ver logs de seguridad
+          tail -f /var/log/security_audit.log
+          tail -f /var/log/clamav_scan.log
+          tail -f /var/log/auth.log
+          
+          # Ver estado del firewall
+          sudo ufw status verbose
+          
+          # Ver IPs bloqueadas por Fail2ban
+          sudo fail2ban-client status sshd
+          ```
+          
+          ## 🔐 POLÍTICAS DE SEGURIDAD
+          
+          - Contraseñas mínimo 12 caracteres
+          - Debe incluir: mayúsculas, minúsculas, números y símbolos
+          - Máximo 90 días de validez
+          - Mínimo 7 días entre cambios
+          - Advertencia 14 días antes de expirar
+          - Máximo 3 intentos de login SSH
+          - Sesiones expiran a los 15 minutos de inactividad
+          - Root login deshabilitado por SSH
+          
+          ## 📁 UBICACIONES IMPORTANTES
+          
+          - Respaldos: `/backup/`
+          - Configuraciones: `/etc/`
+          - Scripts: `/usr/local/bin/`
+          - Logs: `/var/log/`
+          - Auditoría Lynis: `/var/log/lynis/`
+          
+          ## ⚠️ RECOMENDACIONES
+          
+          1. Revisar logs de seguridad semanalmente
+          2. Verificar respaldos mensualmente
+          3. Mantener actualizaciones de seguridad
+          4. Rotar contraseñas cada 90 días
+          5. Auditar usuarios inactivos
+          6. Monitorear uso de disco
+          7. Revisar alertas de Fail2ban
+          8. Ejecutar auditorías con Lynis regularmente
+          
+          ---
+          Sistema configurado automáticamente con Ansible
+          Fecha de configuración: {{ ansible_date_time.iso8601 }}
+        dest: /root/DOCUMENTACION_SISTEMA.md
+        mode: '0644'
+    
+    - name: Mensaje final de configuración
+      ansible.builtin.debug:
+        msg:
+          - "╔═══════════════════════════════════════════════════════════╗"
+          - "║   ✅ CONFIGURACIÓN COMPLETADA EXITOSAMENTE               ║"
+          - "╚═══════════════════════════════════════════════════════════╝"
+          - ""
+          - "📋 Capacidad desarrollada: GESTIÓN DE LA SEGURIDAD DE LA INFORMACIÓN"
+          - ""
+          - "🎯 Componentes configurados:"
+          - "   ✅ Monitoreo de procesos y servicios"
+          - "   ✅ Gestión de usuarios y permisos"
+          - "   ✅ Automatización de tareas"
+          - "   ✅ Gestión de almacenamiento"
+          - "   ✅ Seguridad y hardening"
+          - ""
+          - "🚀 Para acceder al centro de control ejecute:"
+          - "   sudo /usr/local/bin/system_control.sh"
+          - ""
+          - "📖 Documentación completa en:"
+          - "   /root/DOCUMENTACION_SISTEMA.md"
+          - ""
+          - "═══════════════════════════════════════════════════════════"

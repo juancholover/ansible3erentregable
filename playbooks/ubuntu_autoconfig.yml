@@ -1,0 +1,398 @@
+---
+# Playbook local para auto-configuración de Ubuntu
+# Se ejecuta con: ansible-pull -U <repo> local-playbook.yml
+- name: Auto-Configuración Completa de Ubuntu
+  hosts: localhost
+  connection: local
+  become: yes
+  
+  tasks:
+    # FASE 1: Actualización del sistema
+    - name: Actualizar cache de APT
+      apt:
+        update_cache: yes
+        cache_valid_time: 3600
+
+    - name: Actualizar todos los paquetes
+      apt:
+        upgrade: dist
+
+    # FASE 2: Instalación de herramientas de monitoreo
+    - name: Instalar herramientas de monitoreo y análisis
+      apt:
+        name:
+          - htop
+          - iotop
+          - nethogs
+          - sysstat
+          - dstat
+          - glances
+          - vim
+          - git
+          - curl
+          - wget
+          - net-tools
+        state: present
+
+    # FASE 3: Gestión de usuarios
+    - name: Configurar política de contraseñas seguras
+      lineinfile:
+        path: /etc/login.defs
+        regexp: '^PASS_MIN_LEN'
+        line: 'PASS_MIN_LEN 12'
+
+    - name: Crear grupos de administración
+      group:
+        name: "{{ item }}"
+        state: present
+      loop:
+        - admins
+        - developers
+        - operators
+
+    - name: Configurar timeout de sesión
+      copy:
+        dest: /etc/profile.d/timeout.sh
+        content: |
+          export TMOUT=900
+        mode: '0644'
+
+    # FASE 4: Seguridad - Firewall
+    - name: Instalar UFW
+      apt:
+        name: ufw
+        state: present
+
+    - name: Configurar regla SSH en UFW
+      ufw:
+        rule: allow
+        port: '22'
+        proto: tcp
+
+    - name: Habilitar UFW
+      ufw:
+        state: enabled
+        policy: deny
+
+    # FASE 5: Seguridad - Fail2ban
+    - name: Instalar Fail2ban
+      apt:
+        name: fail2ban
+        state: present
+
+    - name: Iniciar y habilitar Fail2ban
+      service:
+        name: fail2ban
+        state: started
+        enabled: yes
+
+    # FASE 6: Seguridad - Auditd
+    - name: Instalar auditd
+      apt:
+        name: auditd
+        state: present
+
+    - name: Configurar reglas de auditd
+      blockinfile:
+        path: /etc/audit/rules.d/audit.rules
+        block: |
+          -w /etc/passwd -p wa -k identity
+          -w /etc/passwd- -p wa -k identity
+          -w /etc/shadow -p wa -k identity
+          -w /etc/shadow- -p wa -k identity
+          -w /etc/group -p wa -k identity
+          -w /etc/group- -p wa -k identity
+          -w /etc/sudoers -p wa -k sudoers_changes
+          -w /etc/sudoers.d/ -p wa -k sudoers_changes
+        create: yes
+
+    - name: Reiniciar auditd
+      service:
+        name: auditd
+        state: restarted
+
+    # FASE 7: Herramientas de almacenamiento
+    - name: Instalar herramientas de gestión de almacenamiento
+      apt:
+        name:
+          - lvm2
+          - parted
+          - ncdu
+          - tree
+        state: present
+
+    # FASE 8: Antivirus
+    - name: Instalar ClamAV
+      apt:
+        name:
+          - clamav
+          - clamav-daemon
+        state: present
+
+    - name: Actualizar base de datos de ClamAV
+      command: freshclam
+      ignore_errors: yes
+
+    # FASE 9: Herramientas de seguridad adicionales
+    - name: Instalar herramientas de auditoría
+      apt:
+        name:
+          - lynis
+          - rkhunter
+          - aide
+        state: present
+
+    # FASE 10: Scripts de monitoreo
+    - name: Crear script de monitoreo de procesos
+      copy:
+        dest: /usr/local/bin/monitor_processes.sh
+        mode: '0755'
+        content: |
+          #!/bin/bash
+          echo "╔════════════════════════════════════════════════════════════╗"
+          echo "║              MONITOREO DE PROCESOS                         ║"
+          echo "╚════════════════════════════════════════════════════════════╝"
+          echo ""
+          echo "=== TOP 5 PROCESOS POR CPU ==="
+          ps aux --sort=-%cpu | head -6
+          echo ""
+          echo "=== TOP 5 PROCESOS POR MEMORIA ==="
+          ps aux --sort=-%mem | head -6
+
+    - name: Crear dashboard de servicios
+      copy:
+        dest: /usr/local/bin/service_dashboard.sh
+        mode: '0755'
+        content: |
+          #!/bin/bash
+          echo "╔════════════════════════════════════════════════════════════╗"
+          echo "║              ESTADO DE SERVICIOS CRÍTICOS                  ║"
+          echo "╚════════════════════════════════════════════════════════════╝"
+          echo ""
+          for service in ssh cron ufw fail2ban clamav-daemon auditd; do
+            if systemctl is-active --quiet $service 2>/dev/null; then
+              echo "✅ $service: ACTIVO"
+            else
+              echo "❌ $service: INACTIVO"
+            fi
+          done
+          echo ""
+
+    - name: Crear dashboard de almacenamiento
+      copy:
+        dest: /usr/local/bin/storage_dashboard.sh
+        mode: '0755'
+        content: |
+          #!/bin/bash
+          echo "╔════════════════════════════════════════════════════════════╗"
+          echo "║              ESTADO DEL ALMACENAMIENTO                     ║"
+          echo "╚════════════════════════════════════════════════════════════╝"
+          echo ""
+          df -h | grep -E '^/dev|Filesystem'
+          echo ""
+          echo "=== DIRECTORIOS MÁS GRANDES ==="
+          du -sh /var/log /tmp /home/* 2>/dev/null | sort -hr | head -5
+
+    - name: Crear dashboard de seguridad
+      copy:
+        dest: /usr/local/bin/security_dashboard.sh
+        mode: '0755'
+        content: |
+          #!/bin/bash
+          echo "╔════════════════════════════════════════════════════════════╗"
+          echo "║                  ESTADO DE SEGURIDAD                       ║"
+          echo "╚════════════════════════════════════════════════════════════╝"
+          echo ""
+          echo "🔥 Firewall (UFW):"
+          sudo ufw status | head -10
+          echo ""
+          echo "🛡️  Fail2ban:"
+          if systemctl is-active --quiet fail2ban; then
+            echo "✅ Activo"
+            echo "Jails activas:"
+            sudo fail2ban-client status | grep "Jail list" || true
+          else
+            echo "❌ Inactivo"
+          fi
+          echo ""
+          echo "🦠 ClamAV:"
+          if systemctl is-active --quiet clamav-daemon; then
+            echo "✅ Activo"
+          else
+            echo "❌ Inactivo"
+          fi
+          echo ""
+          echo "📋 Auditd:"
+          if systemctl is-active --quiet auditd; then
+            echo "✅ Activo"
+          else
+            echo "❌ Inactivo"
+          fi
+
+    # FASE 11: Tareas automatizadas (Cron)
+    - name: Crear directorio de scripts de automatización
+      file:
+        path: /opt/automation
+        state: directory
+        mode: '0755'
+
+    - name: Crear script de backup automático
+      copy:
+        dest: /opt/automation/backup_automation.sh
+        mode: '0755'
+        content: |
+          #!/bin/bash
+          BACKUP_DIR="/var/backups/system"
+          mkdir -p $BACKUP_DIR
+          tar czf $BACKUP_DIR/etc-backup-$(date +%Y%m%d).tar.gz /etc 2>/dev/null
+          find $BACKUP_DIR -name "*.tar.gz" -mtime +7 -delete
+
+    - name: Crear script de limpieza del sistema
+      copy:
+        dest: /opt/automation/system_cleanup.sh
+        mode: '0755'
+        content: |
+          #!/bin/bash
+          apt-get autoremove -y
+          apt-get autoclean -y
+          journalctl --vacuum-time=7d
+          find /tmp -type f -atime +7 -delete 2>/dev/null || true
+
+    - name: Crear script de actualizaciones de seguridad
+      copy:
+        dest: /opt/automation/security_updates.sh
+        mode: '0755'
+        content: |
+          #!/bin/bash
+          apt-get update -qq
+          apt-get upgrade -y -qq
+
+    - name: Configurar tareas cron
+      cron:
+        name: "{{ item.name }}"
+        minute: "{{ item.minute }}"
+        hour: "{{ item.hour }}"
+        job: "{{ item.job }}"
+        user: root
+      loop:
+        - { name: "Backup diario de /etc", minute: "0", hour: "3", job: "/opt/automation/backup_automation.sh" }
+        - { name: "Limpieza semanal del sistema", minute: "0", hour: "2", job: "[ $(date +\\%u) -eq 7 ] && /opt/automation/system_cleanup.sh" }
+        - { name: "Actualizaciones de seguridad", minute: "0", hour: "4", job: "/opt/automation/security_updates.sh" }
+        - { name: "Monitoreo horario de procesos", minute: "0", hour: "*", job: "/usr/local/bin/monitor_processes.sh >> /var/log/process_monitor.log" }
+
+    # FASE 12: Centro de Control
+    - name: Crear Centro de Control del Sistema
+      copy:
+        dest: /usr/local/bin/system_control.sh
+        mode: '0755'
+        content: |
+          #!/bin/bash
+          while true; do
+            clear
+            echo "╔══════════════════════════════════════════════════════════════╗"
+            echo "║                                                              ║"
+            echo "║              🖥️  CENTRO DE CONTROL DEL SISTEMA              ║"
+            echo "║                 Proyecto Ansible - Seguridad                ║"
+            echo "║                                                              ║"
+            echo "╚══════════════════════════════════════════════════════════════╝"
+            echo ""
+            echo "1. 📊 Dashboard de Servicios"
+            echo "2. 👥 Información de Usuarios y Grupos"
+            echo "3. ⏰ Ver Tareas Automatizadas (Cron)"
+            echo "4. 💾 Estado de Almacenamiento"
+            echo "5. 🔒 Estado de Seguridad"
+            echo "6. 📈 Monitor de Procesos"
+            echo "7. 🔍 Ejecutar Auditoría de Seguridad (Lynis)"
+            echo "8. 🚪 Salir"
+            echo ""
+            read -p "Selecciona una opción [1-8]: " option
+            
+            case $option in
+              1) /usr/local/bin/service_dashboard.sh; read -p "Presiona Enter para continuar..." ;;
+              2) echo "=== USUARIOS CON SHELL ==="; grep -E '/bin/(bash|sh)$' /etc/passwd | cut -d: -f1; echo ""; echo "=== GRUPOS CREADOS ==="; grep -E 'admins|developers|operators' /etc/group; read -p "Presiona Enter..." ;;
+              3) echo "=== TAREAS CRON CONFIGURADAS ==="; sudo crontab -l; read -p "Presiona Enter..." ;;
+              4) /usr/local/bin/storage_dashboard.sh; read -p "Presiona Enter..." ;;
+              5) /usr/local/bin/security_dashboard.sh; read -p "Presiona Enter..." ;;
+              6) /usr/local/bin/monitor_processes.sh; read -p "Presiona Enter..." ;;
+              7) echo "Ejecutando auditoría con Lynis..."; sudo lynis audit system --quick; read -p "Presiona Enter..." ;;
+              8) exit 0 ;;
+              *) echo "Opción inválida"; sleep 2 ;;
+            esac
+          done
+
+    # FASE 13: Documentación
+    - name: Crear documentación del sistema
+      copy:
+        dest: /root/DOCUMENTACION_SISTEMA.md
+        content: |
+          # 📋 DOCUMENTACIÓN DEL SISTEMA - PROYECTO ANSIBLE
+          
+          ## ✅ Configuraciones Aplicadas
+          
+          ### 1. Gestión de Procesos y Servicios
+          - ✅ htop, iotop, nethogs instalados
+          - ✅ Scripts de monitoreo en /usr/local/bin/
+          - ✅ Dashboard de servicios críticos
+          
+          ### 2. Administración de Usuarios
+          - ✅ Política de contraseñas: mínimo 12 caracteres
+          - ✅ Grupos creados: admins, developers, operators
+          - ✅ Timeout de sesión: 15 minutos
+          
+          ### 3. Automatización de Tareas
+          - ✅ Backup diario de /etc (3:00 AM)
+          - ✅ Limpieza semanal del sistema (Domingos 2:00 AM)
+          - ✅ Actualizaciones de seguridad (4:00 AM diario)
+          - ✅ Monitoreo horario de procesos
+          
+          ### 4. Gestión de Almacenamiento
+          - ✅ Herramientas: lvm2, parted, ncdu, tree
+          - ✅ Scripts de análisis de almacenamiento
+          - ✅ Limpieza automática de archivos antiguos
+          
+          ### 5. Seguridad del Entorno
+          - ✅ UFW (Firewall) configurado y activo
+          - ✅ Fail2ban protegiendo SSH
+          - ✅ ClamAV antivirus instalado
+          - ✅ Auditd monitoreando cambios críticos
+          - ✅ Lynis, rkhunter, AIDE para auditorías
+          
+          ## 🎮 Comandos Importantes
+          
+          - Centro de Control: `sudo /usr/local/bin/system_control.sh`
+          - Ver servicios: `/usr/local/bin/service_dashboard.sh`
+          - Ver seguridad: `/usr/local/bin/security_dashboard.sh`
+          - Ver almacenamiento: `/usr/local/bin/storage_dashboard.sh`
+          - Ver tareas cron: `sudo crontab -l`
+          - Auditoría de seguridad: `sudo lynis audit system`
+          
+          ## 📊 Verificación
+          
+          ```bash
+          # Verificar firewall
+          sudo ufw status
+          
+          # Verificar fail2ban
+          sudo fail2ban-client status
+          
+          # Ver logs de auditoría
+          sudo ausearch -k identity
+          
+          # Verificar servicios
+          systemctl status ufw fail2ban clamav-daemon auditd
+          ```
+
+    - name: Mostrar resumen final
+      debug:
+        msg:
+          - "╔══════════════════════════════════════════════════════════════╗"
+          - "║  ✅ CONFIGURACIÓN COMPLETADA EXITOSAMENTE                   ║"
+          - "╚══════════════════════════════════════════════════════════════╝"
+          - ""
+          - "🎮 Centro de Control: sudo /usr/local/bin/system_control.sh"
+          - "📊 Dashboard Servicios: /usr/local/bin/service_dashboard.sh"
+          - "🔒 Dashboard Seguridad: /usr/local/bin/security_dashboard.sh"
+          - "📋 Ver tareas cron: sudo crontab -l"
+          - "📄 Documentación: /root/DOCUMENTACION_SISTEMA.md"
+          - ""
+          - "Todas las configuraciones han sido aplicadas correctamente."

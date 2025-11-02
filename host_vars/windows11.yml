@@ -1,0 +1,38 @@
+---
+# Variables específicas para Windows 11 VM
+
+# Recursos de hardware
+vm_hardware:
+  num_cpus: 3
+  memory_mb: 5120  # 5 GB en MB
+  
+# Configuración de discos
+vm_disks:
+  - size_gb: 40
+    type: thin
+    datastore: "{{ vcenter_datastore }}"
+
+# Sistema operativo
+vm_guest_id: "windows9_64Guest"  # Windows 10/11 64-bit
+vm_version: 19  # Hardware version
+
+# ISO de instalación
+vm_cdrom:
+  - controller_number: 0
+    unit_number: 0
+    type: iso
+    iso_path: "[{{ vcenter_datastore }}] ISOS/Win11_25H2_Spanish_x64.iso"
+
+# Red
+vm_networks:
+  - name: "PG-Interno"
+    device_type: vmxnet3
+
+# Opciones de firmware
+vm_firmware: efi
+vm_boot_firmware: efi
+vm_secure_boot_enabled: yes
+
+# Estado deseado
+vm_state: poweredon
+vm_wait_for_ip: yes

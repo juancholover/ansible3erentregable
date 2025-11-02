@@ -1,0 +1,24 @@
+---
+# Handlers para el rol de seguridad
+- name: restart fail2ban
+  ansible.builtin.service:
+    name: fail2ban
+    state: restarted
+  when: ansible_os_family == "Debian"
+
+- name: restart auditd
+  ansible.builtin.service:
+    name: auditd
+    state: restarted
+  when: ansible_os_family == "Debian"
+
+- name: restart sshd
+  ansible.builtin.service:
+    name: sshd
+    state: restarted
+  when: ansible_os_family == "Debian"
+
+- name: reload ufw
+  community.general.ufw:
+    state: reloaded
+  when: ansible_os_family == "Debian"

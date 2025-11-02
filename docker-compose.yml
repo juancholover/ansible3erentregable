@@ -1,0 +1,60 @@
+version: '3.8'
+
+services:
+  # HashiCorp Vault
+  vault:
+    image: hashicorp/vault:1.15.2
+    container_name: vault-server
+    restart: unless-stopped
+    ports:
+      - "8200:8200"
+    environment:
+      VAULT_DEV_ROOT_TOKEN_ID: "root"
+      VAULT_DEV_LISTEN_ADDRESS: "0.0.0.0:8200"
+      VAULT_ADDR: "http://0.0.0.0:8200"
+    cap_add:
+      - IPC_LOCK
+    volumes:
+      - vault-data:/vault/data
+      - vault-logs:/vault/logs
+      - ./vault-config:/vault/config
+    command: server -dev -dev-root-token-id="root"
+    networks:
+      - ansible-network
+    healthcheck:
+      test: ["CMD", "vault", "status"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  # Ansible Control Node (opcional - para ejecutar desde contenedor)
+  ansible:
+    image: willhallonline/ansible:latest
+    container_name: ansible-control
+    restart: unless-stopped
+    working_dir: /ansible
+    environment:
+      VAULT_ADDR: "http://vault:8200"
+      VAULT_TOKEN: "root"
+      ANSIBLE_HOST_KEY_CHECKING: "False"
+    volumes:
+      - .:/ansible
+      - ansible-cache:/tmp/ansible_cache
+    networks:
+      - ansible-network
+    depends_on:
+      vault:
+        condition: service_healthy
+    command: sleep infinity
+
+volumes:
+  vault-data:
+    driver: local
+  vault-logs:
+    driver: local
+  ansible-cache:
+    driver: local
+
+networks:
+  ansible-network:
+    driver: bridge

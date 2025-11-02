@@ -1,0 +1,25 @@
+---
+# Playbook para crear solo la VM de Windows 11
+- name: Provisionar Windows 11 VM
+  hosts: windows11
+  gather_facts: no
+  
+  tasks:
+    - name: Crear Windows 11 VM
+      ansible.builtin.include_role:
+        name: vm_provisioning
+      
+    - name: Información post-creación
+      ansible.builtin.debug:
+        msg: |
+          ========================================
+          Windows 11 VM Creada
+          ========================================
+          Nombre: {{ vm_name }}
+          CPUs: {{ vm_hardware.num_cpus }}
+          Memoria: {{ vm_hardware.memory_mb }} MB ({{ (vm_hardware.memory_mb / 1024) | round(1) }} GB)
+          Disco: {{ vm_disks[0].size_gb }} GB
+          
+          La VM está lista para instalar Windows 11.
+          La ISO ya está montada en la unidad de CD-ROM.
+          ========================================

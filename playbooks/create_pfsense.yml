@@ -1,0 +1,30 @@
+---
+# Playbook para crear solo la VM de pfSense (Router)
+- name: Provisionar pfSense Router VM
+  hosts: pfsense
+  gather_facts: no
+  
+  tasks:
+    - name: Crear pfSense VM
+      ansible.builtin.include_role:
+        name: vm_provisioning
+      
+    - name: Información post-creación
+      ansible.builtin.debug:
+        msg: |
+          ========================================
+          pfSense Router VM Creada
+          ========================================
+          Nombre: {{ vm_name }}
+          CPUs: {{ vm_hardware.num_cpus }}
+          Memoria: {{ vm_hardware.memory_mb }} MB ({{ (vm_hardware.memory_mb / 1024) | round(1) }} GB)
+          Disco: {{ vm_disks[0].size_gb }} GB
+          Interfaces de red: {{ vm_networks | length }}
+          
+          IMPORTANTE: pfSense tiene 2 interfaces de red:
+          - {{ vm_networks[0].name }} (WAN)
+          - {{ vm_networks[1].name }} (LAN)
+          
+          La VM está lista para instalar pfSense.
+          La ISO ya está montada en la unidad de CD-ROM.
+          ========================================

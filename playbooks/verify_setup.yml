@@ -1,0 +1,117 @@
+---
+# Playbook para verificar la configuración antes de crear VMs
+- name: Verificar configuración del proyecto
+  hosts: localhost
+  gather_facts: no
+  
+  tasks:
+    - name: Verificar conectividad con vCenter/ESXi
+      community.vmware.vmware_about_info:
+        hostname: "{{ vcenter_hostname }}"
+        username: "{{ vcenter_username }}"
+        password: "{{ vcenter_password }}"
+        validate_certs: "{{ vcenter_validate_certs }}"
+      register: vcenter_info
+      ignore_errors: yes
+    
+    - name: Mostrar información de vCenter/ESXi
+      ansible.builtin.debug:
+        msg:
+          - "✅ Conectado exitosamente a vCenter/ESXi"
+          - "Tipo: {{ vcenter_info.about_info.productLineId }}"
+          - "Versión: {{ vcenter_info.about_info.version }}"
+          - "Build: {{ vcenter_info.about_info.build }}"
+      when: vcenter_info is succeeded
+    
+    - name: Error de conexión
+      ansible.builtin.fail:
+        msg: |
+          ❌ No se pudo conectar a vCenter/ESXi
+          Verifica:
+          - IP/hostname correcto en group_vars/all.yml
+          - Credenciales correctas
+          - Conectividad de red
+          Error: {{ vcenter_info.msg }}
+      when: vcenter_info is failed
+    
+    - name: Obtener información de datastores
+      community.vmware.vmware_datastore_info:
+        hostname: "{{ vcenter_hostname }}"
+        username: "{{ vcenter_username }}"
+        password: "{{ vcenter_password }}"
+        validate_certs: "{{ vcenter_validate_certs }}"
+        datacenter: "{{ vcenter_datacenter }}"
+      register: datastore_info
+      when: vcenter_info is succeeded
+    
+    - name: Verificar espacio en datastore
+      ansible.builtin.debug:
+        msg:
+          - "Datastore: {{ item.name }}"
+          - "Capacidad: {{ (item.capacity / 1024 / 1024 / 1024) | round(2) }} GB"
+          - "Libre: {{ (item.freeSpace / 1024 / 1024 / 1024) | round(2) }} GB"
+          - "Usado: {{ (((item.capacity - item.freeSpace) / item.capacity) * 100) | round(2) }}%"
+      loop: "{{ datastore_info.datastores }}"
+      when: 
+        - vcenter_info is succeeded
+        - datastore_info.datastores is defined
+    
+    - name: Calcular espacio necesario para VMs
+      ansible.builtin.set_fact:
+        required_space_gb: "{{ (40 + 25 + 20) | int }}"
+    
+    - name: Verificar espacio suficiente
+      ansible.builtin.assert:
+        that:
+          - (item.freeSpace / 1024 / 1024 / 1024) | int > required_space_gb | int
+        success_msg: "✅ Hay suficiente espacio en {{ item.name }} ({{ (item.freeSpace / 1024 / 1024 / 1024) | round(2) }} GB libres)"
+        fail_msg: "❌ No hay suficiente espacio en {{ item.name }}. Necesitas {{ required_space_gb }} GB, disponibles: {{ (item.freeSpace / 1024 / 1024 / 1024) | round(2) }} GB"
+      loop: "{{ datastore_info.datastores }}"
+      when:
+        - vcenter_info is succeeded
+        - datastore_info.datastores is defined
+        - item.name == vcenter_datastore
+
+- name: Verificar variables de VMs
+  hosts: virtual_machines
+  gather_facts: no
+  
+  tasks:
+    - name: Mostrar configuración de cada VM
+      ansible.builtin.debug:
+        msg:
+          - "=========================================="
+          - "VM: {{ vm_name }}"
+          - "CPUs: {{ vm_hardware.num_cpus }}"
+          - "RAM: {{ vm_hardware.memory_mb }} MB ({{ (vm_hardware.memory_mb / 1024) | round(1) }} GB)"
+          - "Disco: {{ vm_disks[0].size_gb }} GB"
+          - "OS: {{ vm_guest_id }}"
+          - "Firmware: {{ vm_firmware | default('efi') }}"
+          - "ISO: {{ vm_cdrom[0].iso_path if vm_cdrom is defined else 'No configurada' }}"
+          - "Red: {{ vm_networks[0].name }}"
+          - "=========================================="
+
+- name: Resumen de verificación
+  hosts: localhost
+  gather_facts: no
+  
+  tasks:
+    - name: Mostrar resumen final
+      ansible.builtin.debug:
+        msg: |
+          ========================================
+          ✅ VERIFICACIÓN COMPLETADA
+          ========================================
+          
+          Todo está configurado correctamente.
+          
+          Espacio total necesario: 85 GB
+          - Windows 11: 40 GB
+          - Ubuntu: 25 GB
+          - pfSense: 20 GB
+          
+          Próximos pasos:
+          1. Asegúrate de tener las ISOs en el datastore
+          2. Ejecuta: ansible-playbook playbooks/create_all_vms.yml
+          
+          ========================================

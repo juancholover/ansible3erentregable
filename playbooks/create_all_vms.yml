@@ -1,0 +1,33 @@
+---
+# Playbook principal para crear todas las VMs
+- name: Provisionar todas las máquinas virtuales
+  hosts: virtual_machines
+  gather_facts: no
+  
+  tasks:
+    - name: Mostrar VM a crear
+      ansible.builtin.debug:
+        msg: "Preparando creación de VM: {{ vm_name }} ({{ vm_hardware.num_cpus }} CPUs, {{ vm_hardware.memory_mb }}MB RAM)"
+    
+    - name: Incluir rol de provisioning
+      ansible.builtin.include_role:
+        name: vm_provisioning
+
+- name: Resumen de VMs creadas
+  hosts: localhost
+  gather_facts: no
+  
+  tasks:
+    - name: Mostrar resumen
+      ansible.builtin.debug:
+        msg: |
+          ========================================
+          RESUMEN DE MÁQUINAS VIRTUALES CREADAS
+          ========================================
+          
+          Todas las VMs han sido provisionadas.
+          
+          Siguiente paso: Instalar los sistemas operativos
+          desde las ISOs montadas en cada VM.
+          
+          ========================================
